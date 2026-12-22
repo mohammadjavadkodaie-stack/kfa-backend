@@ -34,6 +34,7 @@ import {
   RANKING_REPOSITORY,
   type CompetitionResultRow,
   type CompetitionResultTarget,
+  type RankedRow,
   type RankingRepository,
   type RankingRow,
   type RankingTotal,
@@ -117,14 +118,14 @@ export interface RankChange {
  * only so two runs produce the same upsert order; the rank itself never depends
  * on it.
  */
-export function assignCompetitionRanks(totals: readonly RankingTotal[]): RankingRow[] {
+export function assignCompetitionRanks(totals: readonly RankingTotal[]): RankedRow[] {
   const sorted = [...totals].sort(
     (left, right) =>
       right.totalPoints - left.totalPoints ||
       left.athleteProfileId.localeCompare(right.athleteProfileId),
   );
 
-  const ranked: RankingRow[] = [];
+  const ranked: RankedRow[] = [];
   let rank = 0;
   let previousTotal: number | null = null;
 
@@ -339,7 +340,17 @@ export class RankingService {
         continue;
       }
 
-      await this.repository.upsertRanking(row, tx);
+      // The rank the athlete held before this recompute is what the public
+      // standings print as movement (stage 24). A row that kept its rank keeps
+      // whatever move it was already showing; a new row has no history yet.
+      const previousRank =
+        previous === undefined
+          ? null
+          : previous.rank === row.rank
+            ? previous.previousRank
+            : previous.rank;
+
+      await this.repository.upsertRanking({ ...row, previousRank }, tx);
 
       changes.push({
         athleteProfileId: row.athleteProfileId,

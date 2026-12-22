@@ -51,6 +51,22 @@ What the command guarantees:
 - The promoted account still enrolls its own TOTP second factor at first staff sign-in; the CLI never bypasses the staff gate.
 - Emergency owner login (stage 12.4, optional): with `EMERGENCY_CODE_A_SHA256`, `EMERGENCY_CODE_B_SHA256` and `EMERGENCY_TOKEN_SECRET` all set (generate once with `pnpm emergency:gen` and keep the two codes on paper), the owner signs in by typing code A into the email field and code B into the password field; the answer is a 15-minute token that opens `/emergency/*` only and creates no session. With none of the three names set the feature is off and nothing is required.
 
+### Demo content (stage 24, optional)
+
+The public pages read the calendar, the stats bar, the standings and the athlete directory from the database. To fill them with the invented demo rows (never real people, events or sponsors), run the seed once after the migrations:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec backend node dist/scripts/seed-demo-content.js --confirm
+```
+
+What the command guarantees:
+
+- Without `--confirm` it prints usage and exits 2 without touching the database.
+- It is safe to re-run: every row it owns is found by a stable key (account username, company slug, fixed event id, the singleton slot), so a second run updates instead of duplicating.
+- The accounts it creates have no password hash, so nobody can sign in as a seeded athlete.
+- The standings are recomputed from the seeded results with the same rule the API uses, so the points, the ranks and the resumes agree with the database.
+- It writes only the demo rows: the events are six fixed ids, the stats row is the singleton the migration created, and the champion is the same one slot the panel writes.
+
 ## Updates and rollback
 
 ```sh

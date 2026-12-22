@@ -60,9 +60,18 @@ export interface RankingTotal {
   readonly totalPoints: number;
 }
 
-/** One derived leaderboard row. */
-export interface RankingRow extends RankingTotal {
+/** One derived leaderboard row as the recompute computes it. */
+export interface RankedRow extends RankingTotal {
   readonly rank: number;
+}
+
+/**
+ * One stored leaderboard row. `previousRank` is the rank the athlete held
+ * before the last recompute moved them (stage 24); it stays `null` while they
+ * have never moved.
+ */
+export interface RankingRow extends RankedRow {
+  readonly previousRank: number | null;
 }
 
 /** The one fact the entry check needs from a profile. */

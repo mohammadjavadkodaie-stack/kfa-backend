@@ -162,7 +162,7 @@ export class PrismaRankingRepository implements RankingRepository {
 
   async listRankings(tx: Prisma.TransactionClient): Promise<RankingRow[]> {
     return tx.athleteRanking.findMany({
-      select: { athleteProfileId: true, totalPoints: true, rank: true },
+      select: { athleteProfileId: true, totalPoints: true, rank: true, previousRank: true },
     });
   }
 
@@ -173,8 +173,11 @@ export class PrismaRankingRepository implements RankingRepository {
         athleteProfileId: row.athleteProfileId,
         totalPoints: row.totalPoints,
         rank: row.rank,
+        previousRank: row.previousRank,
       },
-      update: { totalPoints: row.totalPoints, rank: row.rank },
+      // `previousRank` travels with the row, so a move is remembered even when
+      // only the points changed and the rank stayed the same.
+      update: { totalPoints: row.totalPoints, rank: row.rank, previousRank: row.previousRank },
     });
   }
 

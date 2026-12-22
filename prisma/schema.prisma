@@ -608,6 +608,10 @@ model AthleteRanking {
   athleteProfileId String         @id @map("athlete_profile_id") @db.Uuid
   totalPoints      Int            @map("total_points")
   rank             Int
+  /// Stage 24: the rank the athlete held before the last recompute moved them.
+  /// NULL while they have never moved (or have only just entered the table), so
+  /// the public standings print "no change" instead of inventing an arrow.
+  previousRank     Int?           @map("previous_rank")
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
 
@@ -1075,4 +1079,49 @@ model SeasonChampion {
   updatedBy        User           @relation("SeasonChampionUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@map("season_champions")
+}
+
+enum EventStatus {
+  OPEN
+  FULL
+}
+
+/// One event on the public calendar (stage 24).
+///
+/// The dates are plain calendar days, so a tournament that runs from the 14th
+/// to the 20th reads the same in every timezone. `status` is the registration
+/// state the directory and the home strip print; nothing else about the event
+/// is public.
+model SiteEvent {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String      @db.VarChar(120)
+  city      String      @db.VarChar(80)
+  /// ISO 3166-1 alpha-2, uppercase.
+  country   String      @db.VarChar(2)
+  startsAt  DateTime    @map("starts_at") @db.Date
+  endsAt    DateTime    @map("ends_at") @db.Date
+  status    EventStatus @default(OPEN)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// The directory lists upcoming first: ascending start, id breaking ties.
+  @@index([startsAt, id])
+  @@map("events")
+}
+
+/// The four numbers of the home page stats bar (stage 24).
+///
+/// Exactly one row ever exists: `slot` is the primary key and the migration
+/// pins it to 1, the same way `site_state` and `season_champions` do. The
+/// athlete count and the prize fund arrive pre-formatted ("1,200+", "$250K")
+/// because the bar prints them as they are, never as a number to re-format.
+model SiteStats {
+  slot          Int      @id @default(1)
+  countries     Int
+  athletes      String   @db.VarChar(40)
+  weightClasses Int      @map("weight_classes")
+  prizePool     String   @map("prize_pool") @db.VarChar(40)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_stats")
 }

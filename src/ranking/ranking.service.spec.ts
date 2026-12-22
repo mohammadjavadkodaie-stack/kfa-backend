@@ -117,7 +117,7 @@ class InMemoryRankingRepository implements RankingRepository {
   }
 
   seedRanking(athleteProfileId: string, totalPoints: number, rank: number): RankingRow {
-    const row: RankingRow = { athleteProfileId, totalPoints, rank };
+    const row: RankingRow = { athleteProfileId, totalPoints, rank, previousRank: null };
 
     this.rankings.set(athleteProfileId, row);
 
@@ -454,11 +454,13 @@ describe('createResult', () => {
       athleteProfileId: PROFILE_A,
       totalPoints: 10,
       rank: 2,
+      previousRank: 1,
     });
     expect(repository.rankings.get(PROFILE_B)).toEqual({
       athleteProfileId: PROFILE_B,
       totalPoints: 25,
       rank: 1,
+      previousRank: 2,
     });
 
     // One audit row for the result itself, one per athlete the recompute moved.
@@ -518,11 +520,13 @@ describe('updateResult', () => {
       athleteProfileId: PROFILE_A,
       totalPoints: 10,
       rank: 2,
+      previousRank: 1,
     });
     expect(repository.rankings.get(PROFILE_B)).toEqual({
       athleteProfileId: PROFILE_B,
       totalPoints: 20,
       rank: 1,
+      previousRank: 2,
     });
     expect(resultAudit(audit)).toMatchObject({
       metadata: { resultId: second.id, oldPoints: 5, newPoints: 20 },
@@ -598,6 +602,7 @@ describe('fail-closed audit', () => {
       athleteProfileId: PROFILE_A,
       totalPoints: 10,
       rank: 1,
+      previousRank: null,
     });
     expect(prisma.options[0]).toMatchObject({ maxWait: 5000, timeout: 10000 });
   });
@@ -621,11 +626,13 @@ describe('fail-closed audit', () => {
       athleteProfileId: PROFILE_A,
       totalPoints: 10,
       rank: 1,
+      previousRank: null,
     });
     expect(repository.rankings.get(PROFILE_B)).toEqual({
       athleteProfileId: PROFILE_B,
       totalPoints: 5,
       rank: 2,
+      previousRank: null,
     });
   });
 });
