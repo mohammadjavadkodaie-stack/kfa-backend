@@ -24,6 +24,10 @@ overrides:
   # GHSA-7589-6fvf-x4pw (high): effect <= 3.22.0 (ReDoS). Pulled in only by the
   # build-time Prisma CLI chain (prisma > @prisma/config > effect).
   effect: '>=3.22.1 <4'
+  # GHSA-m6qr-m48x-3xhh / GHSA-w3gc-668g-rf8f (high) and the critical Windows
+  # command-injection advisory: cross-spawn < 7.1.1. Pulled in only by the Jest
+  # test toolchain (ts-jest > jest > ... > foreground-child > cross-spawn).
+  cross-spawn: 7.1.2
 
 # Packages allowed to bypass the release-age cooldown: the NestJS 12 line is
 # pinned intentionally (see package.json).
