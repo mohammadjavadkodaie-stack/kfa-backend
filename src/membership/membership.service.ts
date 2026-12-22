@@ -177,9 +177,8 @@ export class MembershipService {
       legalLastName: identity.legalLastName,
     };
 
-    const own = open === null
-      ? null
-      : await this.repository.findCardForPeriod(identity.profileId, open.id);
+    const own =
+      open === null ? null : await this.repository.findCardForPeriod(identity.profileId, open.id);
     /**
      * A member whose period just closed still sees the card they hold, with the
      * reason it is not valid any more - which is why the fallback carries its own
@@ -364,7 +363,10 @@ export class MembershipService {
     };
   }
 
-  private validityOf(card: MembershipCardRecord & { period: CompetitionPeriodRecord }, today: string): CardValidity {
+  private validityOf(
+    card: MembershipCardRecord & { period: CompetitionPeriodRecord },
+    today: string,
+  ): CardValidity {
     return cardValidity(
       {
         cardStatus: card.status,
@@ -476,7 +478,13 @@ export class MembershipService {
    */
   private async decryptNationalId(identity: {
     readonly profileId: string;
-    readonly nationalId: { ciphertext: Buffer; wrappedDek: Buffer; iv: Buffer; authTag: Buffer; keyId: string } | null;
+    readonly nationalId: {
+      ciphertext: Buffer;
+      wrappedDek: Buffer;
+      iv: Buffer;
+      authTag: Buffer;
+      keyId: string;
+    } | null;
   }): Promise<string | null> {
     if (identity.nationalId === null) return null;
 

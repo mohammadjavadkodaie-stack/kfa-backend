@@ -11,7 +11,11 @@ import { parseNationalId } from './national-id';
 
 /** `{ nationalId: "0012345678" }` - digits only, see `parseNationalId`. */
 const nationalIdSchema = z.strictObject({
-  nationalId: z.string().trim().min(1).max(NATIONAL_ID_MAX_DIGITS + 8),
+  nationalId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(NATIONAL_ID_MAX_DIGITS + 8),
 });
 
 export function parseNationalIdBody(body: unknown): { readonly nationalId: string } {

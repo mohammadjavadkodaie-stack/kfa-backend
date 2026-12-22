@@ -39,9 +39,9 @@ describe('membership wire gates', () => {
     });
 
     it('accepts a one-day period', () => {
-      expect(parsePeriodBody({ title: 'فینال', startsOn: '2026-05-05', endsOn: '2026-05-05' })).toEqual(
-        { title: 'فینال', startsOn: '2026-05-05', endsOn: '2026-05-05' },
-      );
+      expect(
+        parsePeriodBody({ title: 'فینال', startsOn: '2026-05-05', endsOn: '2026-05-05' }),
+      ).toEqual({ title: 'فینال', startsOn: '2026-05-05', endsOn: '2026-05-05' });
     });
 
     it('refuses an end before the start, a bad date and a one-letter title', () => {

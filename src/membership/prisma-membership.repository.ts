@@ -309,10 +309,7 @@ export class PrismaMembershipRepository implements MembershipRepository {
     return rows.map(toCardWithContext);
   }
 
-  async createCard(
-    input: NewCard,
-    tx?: Prisma.TransactionClient,
-  ): Promise<MembershipCardRecord> {
+  async createCard(input: NewCard, tx?: Prisma.TransactionClient): Promise<MembershipCardRecord> {
     const client = tx ?? this.prisma;
     const [sequence] = await client.$queryRaw<[{ nextval: bigint }]>`
       SELECT nextval('membership_card_serial_seq') AS nextval

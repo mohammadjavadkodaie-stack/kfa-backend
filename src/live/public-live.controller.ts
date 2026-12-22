@@ -4,7 +4,11 @@ import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
-import { PUBLIC_LIVE_CACHE_SECONDS, PUBLIC_LIVE_LIMITS, PUBLIC_LIVE_RATE_LIMIT_SCOPE } from './live-limits';
+import {
+  PUBLIC_LIVE_CACHE_SECONDS,
+  PUBLIC_LIVE_LIMITS,
+  PUBLIC_LIVE_RATE_LIMIT_SCOPE,
+} from './live-limits';
 import { LiveService, type PublicLiveView } from './live.service';
 
 /**

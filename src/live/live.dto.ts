@@ -67,9 +67,7 @@ export function parseYoutubeVideoId(value: string): string | null {
   // youtube.com/watch?v=<id>, also behind a `www.` or `m.` host.
   candidate ??= url.searchParams.get('v') ?? undefined;
 
-  return candidate !== undefined && YOUTUBE_VIDEO_ID_PATTERN.test(candidate)
-    ? candidate
-    : null;
+  return candidate !== undefined && YOUTUBE_VIDEO_ID_PATTERN.test(candidate) ? candidate : null;
 }
 
 /** Both keys are declared and no other key is allowed. */

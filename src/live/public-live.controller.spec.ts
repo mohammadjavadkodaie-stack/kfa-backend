@@ -62,7 +62,9 @@ describe('PublicLiveController', () => {
   it('answers 429 without touching the store and without a cache header', async () => {
     const x = build({ allowed: false });
 
-    await expect(x.controller.read(REQUEST, x.response)).resolves.toMatchObject({ statusCode: 429 });
+    await expect(x.controller.read(REQUEST, x.response)).resolves.toMatchObject({
+      statusCode: 429,
+    });
     expect(x.publicState).not.toHaveBeenCalled();
     expect(x.headers['Cache-Control']).toBeUndefined();
     expect(x.headers['Retry-After']).toBe('12');

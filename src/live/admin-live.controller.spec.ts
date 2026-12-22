@@ -6,7 +6,11 @@ import type { LiveService } from './live.service';
 import { AdminLiveController } from './admin-live.controller';
 
 const ID = 'dQw4w9WgXcQ';
-const STATE: LiveStreamState = { enabled: true, videoId: ID, updatedAt: new Date('2026-05-01T10:00:00.000Z') };
+const STATE: LiveStreamState = {
+  enabled: true,
+  videoId: ID,
+  updatedAt: new Date('2026-05-01T10:00:00.000Z'),
+};
 
 function build() {
   const adminState = jest.fn().mockResolvedValue(STATE);
@@ -49,18 +53,18 @@ describe('AdminLiveController', () => {
     const x = build();
     const actor = request({ userId: '11111111-1111-4111-8111-111111111111', role: Role.OWNER });
 
-    await expect(x.controller.update({ enabled: true, videoId: null }, actor)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      x.controller.update({ enabled: true, videoId: null }, actor),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(x.update).not.toHaveBeenCalled();
   });
 
   it('refuses when the guard left no principal behind', async () => {
     const x = build();
 
-    await expect(x.controller.update({ enabled: false, videoId: ID }, request())).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      x.controller.update({ enabled: false, videoId: ID }, request()),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(x.update).not.toHaveBeenCalled();
   });
 });

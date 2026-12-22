@@ -68,10 +68,7 @@ export class AthleteMembershipController {
    */
   @Authenticated()
   @Get('document')
-  async document(
-    @Req() request: AuthenticatedRequest,
-    @Res() response: Response,
-  ): Promise<void> {
+  async document(@Req() request: AuthenticatedRequest, @Res() response: Response): Promise<void> {
     const { bytes, filename } = await this.membership.document(
       this.actor(request),
       this.context(request),

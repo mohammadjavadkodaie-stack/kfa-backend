@@ -14,10 +14,7 @@ import type { PolicySubject } from '../auth/policy/access-policy';
 import type { AccessPolicyContext } from '../auth/policy/access-policy.service';
 import { PrismaService } from '../database/prisma.service';
 import { cardValidity, isValidCard, utcDay, type CardValidity } from './card-validity';
-import {
-  ADMIN_CARD_LIST_LIMIT,
-  ADMIN_PERIOD_LIST_LIMIT,
-} from './membership.constants';
+import { ADMIN_CARD_LIST_LIMIT, ADMIN_PERIOD_LIST_LIMIT } from './membership.constants';
 import type { PeriodInput } from './membership.dto';
 import type {
   CardWithContext,
@@ -134,11 +131,7 @@ export class AdminMembershipService {
   }
 
   /** Closes the open period; every card issued for it stops being valid. */
-  async closePeriod(
-    id: string,
-    actor: PolicySubject,
-    context: AccessPolicyContext,
-  ): Promise<void> {
+  async closePeriod(id: string, actor: PolicySubject, context: AccessPolicyContext): Promise<void> {
     const period = await this.repository.findPeriod(id);
 
     if (period === null) throw new NotFoundException();

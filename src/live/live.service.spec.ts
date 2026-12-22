@@ -31,7 +31,7 @@ class FakeRepository implements LiveStreamRepository {
 /** The transaction hands the callback one marker object instead of a client. */
 const TX = { marker: 'tx' };
 
- describe('LiveService', () => {
+describe('LiveService', () => {
   function build(options: { auditFails?: boolean } = {}) {
     const repository = new FakeRepository();
     const record = options.auditFails
@@ -98,7 +98,11 @@ const TX = { marker: 'tx' };
 
       await expect(
         x.service.update({ enabled: true, videoId: ID }, ACTOR, CONTEXT),
-      ).resolves.toEqual({ enabled: true, videoId: ID, updatedAt: new Date('2026-05-01T10:00:00.000Z') });
+      ).resolves.toEqual({
+        enabled: true,
+        videoId: ID,
+        updatedAt: new Date('2026-05-01T10:00:00.000Z'),
+      });
 
       expect(x.transaction).toHaveBeenCalledTimes(1);
       // The repository saw the very client the transaction opened.

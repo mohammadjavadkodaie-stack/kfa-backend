@@ -117,7 +117,20 @@ const ZWNJ = '\u200C';
 /** Marks that belong to the letter before them and have no width of their own. */
 const COMBINING = /^[\u064B-\u065F\u0670\u06D6-\u06ED]$/u;
 /** Pull-directional and join-control characters the card never prints. */
-const INVISIBLE = new Set(['\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069', '\u061C']);
+const INVISIBLE = new Set([
+  '\u200E',
+  '\u200F',
+  '\u202A',
+  '\u202B',
+  '\u202C',
+  '\u202D',
+  '\u202E',
+  '\u2066',
+  '\u2067',
+  '\u2068',
+  '\u2069',
+  '\u061C',
+]);
 
 /** True for a letter that has presentation forms, i.e. joins within a word. */
 export function isArabicLetter(char: string | undefined): boolean {
@@ -319,11 +332,13 @@ export function toVisual(value: string): string {
     else runs.push({ rtl, words: [word] });
   }
 
-  return runs
-    .reverse()
-    // Inside a right-to-left run the words trade places; a latin run keeps its.
-    .flatMap((run) => (run.rtl ? run.words.map(visualWord).reverse() : run.words.map(visualWord)))
-    .join(' ');
+  return (
+    runs
+      .reverse()
+      // Inside a right-to-left run the words trade places; a latin run keeps its.
+      .flatMap((run) => (run.rtl ? run.words.map(visualWord).reverse() : run.words.map(visualWord)))
+      .join(' ')
+  );
 }
 
 /**

@@ -4,7 +4,7 @@ import { parseLiveUpdate, parseYoutubeVideoId } from './live.dto';
 /** The id every accepted link below carries. */
 const ID = 'dQw4w9WgXcQ';
 
- describe('parseYoutubeVideoId', () => {
+describe('parseYoutubeVideoId', () => {
   it.each([
     ID,
     `https://www.youtube.com/watch?v=${ID}`,
@@ -49,7 +49,9 @@ describe('parseLiveUpdate', () => {
   });
 
   it('switches on with a pasted link', () => {
-    expect(parseLiveUpdate({ enabled: true, videoId: `https://www.youtube.com/live/${ID}` })).toEqual({
+    expect(
+      parseLiveUpdate({ enabled: true, videoId: `https://www.youtube.com/live/${ID}` }),
+    ).toEqual({
       enabled: true,
       videoId: ID,
     });

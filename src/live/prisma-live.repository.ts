@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import type {
-  LiveStreamRepository,
-  LiveStreamState,
-  LiveStreamUpdate,
-} from './live.repository';
+import type { LiveStreamRepository, LiveStreamState, LiveStreamUpdate } from './live.repository';
 
 /** The only id the singleton row may have; `CHECK (id = 1)` backs this up. */
 export const LIVE_STREAM_ID = 1;
@@ -35,10 +31,7 @@ export class PrismaLiveStreamRepository implements LiveStreamRepository {
       : { enabled: row.enabled, videoId: row.videoId, updatedAt: row.updatedAt };
   }
 
-  async update(
-    input: LiveStreamUpdate,
-    tx?: Prisma.TransactionClient,
-  ): Promise<LiveStreamState> {
+  async update(input: LiveStreamUpdate, tx?: Prisma.TransactionClient): Promise<LiveStreamState> {
     const client = tx ?? this.prisma;
     const row = await client.liveStream.update({
       where: { id: LIVE_STREAM_ID },

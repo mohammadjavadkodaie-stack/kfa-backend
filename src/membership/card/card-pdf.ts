@@ -1,6 +1,11 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import { CARD_FONT_BOLD_PATH, CARD_FONT_REGULAR_PATH, CARD_LOGO_PATH, readCardAsset } from './card-assets';
+import {
+  CARD_FONT_BOLD_PATH,
+  CARD_FONT_REGULAR_PATH,
+  CARD_LOGO_PATH,
+  readCardAsset,
+} from './card-assets';
 import { toVisual } from './persian-text';
 
 /**
@@ -201,9 +206,10 @@ function drawCard(
       ellipsis: true,
     });
 
-  const footnote = input.clubName == null || input.clubName === ''
-    ? `صادر شده در ${input.issuedOn}`
-    : `${input.clubName} · ${input.issuedOn}`;
+  const footnote =
+    input.clubName == null || input.clubName === ''
+      ? `صادر شده در ${input.issuedOn}`
+      : `${input.clubName} · ${input.issuedOn}`;
 
   document
     .font('card')
@@ -312,7 +318,11 @@ function drawPhoto(
   // The clip keeps the rounded corners: PDFKit has no rounded image mask.
   document.save();
   document.roundedRect(box.x, box.y, box.w, box.h, mm(1.6)).clip();
-  document.image(photo.bytes, box.x, box.y, { cover: [box.w, box.h], align: 'center', valign: 'center' });
+  document.image(photo.bytes, box.x, box.y, {
+    cover: [box.w, box.h],
+    align: 'center',
+    valign: 'center',
+  });
   document.restore();
 
   // The frame is drawn again on top: a clipped photot needs an edge of its own

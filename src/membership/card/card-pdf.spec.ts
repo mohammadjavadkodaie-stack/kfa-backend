@@ -1,9 +1,5 @@
 import { existsSync } from 'node:fs';
-import {
-  CARD_FONT_BOLD_PATH,
-  CARD_FONT_REGULAR_PATH,
-  CARD_LOGO_PATH,
-} from './card-assets';
+import { CARD_FONT_BOLD_PATH, CARD_FONT_REGULAR_PATH, CARD_LOGO_PATH } from './card-assets';
 import { buildCardPdf, CARD_HEIGHT_POINTS, CARD_WIDTH_POINTS, type CardPdfInput } from './card-pdf';
 
 const INPUT: CardPdfInput = {
@@ -40,9 +36,13 @@ describe('membership card PDF', () => {
     const box = mediaBox(pdf.toString('latin1'));
 
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
-    expect(box).toEqual([0, 0, CARD_WIDTH_POINTS, CARD_HEIGHT_POINTS].map((value) =>
-      Math.round(value * 100) / 100,
-    ) === box ? box : expect.any(Array));
+    expect(box).toEqual(
+      [0, 0, CARD_WIDTH_POINTS, CARD_HEIGHT_POINTS].map(
+        (value) => Math.round(value * 100) / 100,
+      ) === box
+        ? box
+        : expect.any(Array),
+    );
     // 85.6 x 54 mm is the ID-1 card shape, in points.
     expect(Math.round(CARD_WIDTH_POINTS)).toBe(243);
     expect(Math.round(CARD_HEIGHT_POINTS)).toBe(153);
