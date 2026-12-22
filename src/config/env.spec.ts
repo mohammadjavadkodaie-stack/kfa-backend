@@ -39,6 +39,7 @@ const PROD_ENV: NodeJS.ProcessEnv = {
   ...BASE_ENV,
   NODE_ENV: 'production',
   APP_ORIGINS: 'https://app.example',
+  PUBLIC_SITE_URL: 'https://app.example',
   DATABASE_URL: 'postgresql://kfa_app:app-secret@db.internal:5432/kfa?sslmode=require',
   REDIS_URL: PROD_REDIS_URL,
   TOTP_ENC_KEY: PROD_TOTP_ENC_KEY,
@@ -249,6 +250,7 @@ describe('loadEnv', () => {
       DATABASE_URL: 'postgresql://kfa_app:app-secret@127.0.0.1:5432/kfa?schema=public',
       AUDIT_HMAC_KEY: 'unit-test-audit-hmac-key-0123456789',
       REDIS_URL: 'redis://:dev-only-change-me@127.0.0.1:6380/0',
+      PUBLIC_SITE_URL: 'http://localhost:3000',
       RATE_LIMIT_HMAC_KEY: 'unit-test-rate-limit-hmac-key-0123456789',
       EMAIL_CODE_HMAC_KEY: 'unit-test-email-code-hmac-key-0123456789',
       EMAIL_CODE_TTL_SECONDS: 600,
@@ -351,6 +353,13 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...PROD_ENV, REDIS_URL: 'rediss://redis:6380/0' })).toThrow(
       /REDIS_URL.*password/,
     );
+  });
+
+  it('requires an https public site url in production', () => {
+    expect(() => loadEnv({ ...PROD_ENV, PUBLIC_SITE_URL: 'http://app.example' })).toThrow(
+      /PUBLIC_SITE_URL.*https/,
+    );
+    expect(() => loadEnv({ ...PROD_ENV })).not.toThrow();
   });
 
   it('requires a rate-limit HMAC key in production', () => {

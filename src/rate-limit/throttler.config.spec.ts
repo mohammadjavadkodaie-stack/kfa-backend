@@ -14,6 +14,7 @@ const PROD_ENV: NodeJS.ProcessEnv = {
   ...BASE_ENV,
   APP_ORIGINS: 'https://app.example',
   NODE_ENV: 'production',
+  PUBLIC_SITE_URL: 'https://app.example',
   DATABASE_URL: 'postgresql://kfa_app:unit-test@db.internal:5432/kfa?sslmode=require',
   REDIS_URL: 'rediss://:unit-test-redis-password@redis.internal:6380/0',
   // Required from stage 2.3a on; without it production refuses to boot.

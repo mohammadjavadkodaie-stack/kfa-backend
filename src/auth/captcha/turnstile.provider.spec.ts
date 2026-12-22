@@ -28,6 +28,7 @@ const PROD_ENV: NodeJS.ProcessEnv = {
   ...DEV_ENV,
   NODE_ENV: 'production',
   APP_ORIGINS: 'https://app.example',
+  PUBLIC_SITE_URL: 'https://app.example',
   DATABASE_URL: 'postgresql://kfa_app:app-secret@db.internal:5432/kfa?sslmode=require',
   REDIS_URL: 'rediss://:prod-only-redis-password@redis.internal:6380/0',
   TOTP_ENC_KEY: 'a2ZhLXVuaXQtdGVzdC10b3RwLWVuYy1rZXktMTIzNDU',
