@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 import { LoggerModule } from 'nestjs-pino';
 import { AdminUsersModule } from './admin/admin-users.module';
 import { AthleteModule } from './athlete/athlete.module';
+import { AthleteMediaModule } from './athlete/media/media.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthGuard } from './auth/guards/auth.guard';
@@ -18,15 +19,21 @@ import { AppConfigModule, ENV } from './config/config.module';
 import type { Env } from './config/env';
 import { PrismaModule } from './database/prisma.module';
 import { DocumentsModule } from './documents/documents.module';
-import { DangerousActionsModule } from './dangerous-actions/dangerous-actions.module';
 import { HealthModule } from './health/health.module';
+import { LiveModule } from './live/live.module';
+import { HeroModule } from './hero/hero.module';
 import { buildPinoParams } from './logging/pino.config';
+import { MembershipModule } from './membership/membership.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RankingModule } from './ranking/ranking.module';
+import { SeasonChampionModule } from './season-champion/season-champion.module';
 import { SecurityAlertsModule } from './security-alerts/security-alerts.module';
+import { SiteLockModule } from './site-lock/site-lock.module';
 import { StaffPhotoReviewModule } from './staff-photo-review/staff-photo-review.module';
 import { StaffReviewModule } from './staff-review/staff-review.module';
+import { SupportModule } from './support/support.module';
+import { VideoReviewModule } from './staff-video-review/video-review.module';
 
 @Module({
   imports: [
@@ -37,18 +44,25 @@ import { StaffReviewModule } from './staff-review/staff-review.module';
     }),
     RateLimitModule,
     PrismaModule,
+    SiteLockModule,
     AuditModule,
     AuthModule,
     AdminUsersModule,
     AthleteModule,
+    AthleteMediaModule,
     DocumentsModule,
-    DangerousActionsModule,
     NotificationsModule,
     StaffReviewModule,
     StaffPhotoReviewModule,
+    VideoReviewModule,
     RankingModule,
     CompanyModule,
     BillingModule,
+    SupportModule,
+    LiveModule,
+    HeroModule,
+    SeasonChampionModule,
+    MembershipModule,
     HealthModule,
     SecurityAlertsModule,
   ],

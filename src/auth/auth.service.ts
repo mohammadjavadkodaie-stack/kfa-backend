@@ -15,6 +15,7 @@ import { ENV } from '../config/config.module';
 import type { Env } from '../config/env';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SecurityAlertService } from '../security-alerts/security-alert.service';
+import { OWNER_ALERTS, type OwnerAlerts } from '../ownership/owner-alerts';
 import { ephemeralDeviceKey, hashDeviceKey } from './device-key';
 import { maskEmail } from './email/email';
 import { isStaffRole, Role } from './roles';
@@ -158,6 +159,11 @@ export class AuthService {
     private readonly audit: AuditService,
     private readonly logger: PinoLogger,
     @Optional() private readonly securityAlerts?: SecurityAlertService,
+    /**
+     * Owners hear about each other's sign-ins. Optional so a unit test can build
+     * the service without the notification graph; the app always supplies it.
+     */
+    @Optional() @Inject(OWNER_ALERTS) private readonly ownerAlerts?: OwnerAlerts,
   ) {
     this.accessTokenSecret = env.ACCESS_TOKEN_SECRET;
     this.accessTokenTtlSeconds = env.ACCESS_TOKEN_TTL_SECONDS;
@@ -247,6 +253,21 @@ export class AuthService {
     await this.writeAudit('auth.login', input.account.id, input.context, {
       email: maskEmail(input.email),
     });
+
+    // An owner sign-in is a security event for the *other* owner: it gets its own
+    // audit row and one notice, so neither seat can be used quietly.
+    if (input.account.role === Role.OWNER) {
+      await this.writeAudit('owner.signed_in', input.account.id, input.context, {});
+
+      try {
+        await this.ownerAlerts?.alert('owner_signed_in', {
+          actorId: input.account.id,
+          requestId: input.context.requestId,
+        });
+      } catch {
+        // Best effort, exactly like the other owner notices: the login stands.
+      }
+    }
     if (
       input.country !== null &&
       input.country !== undefined &&

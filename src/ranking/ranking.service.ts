@@ -67,6 +67,8 @@ export interface CreateCompetitionResultInput {
   readonly eventName: string;
   readonly eventDate: Date;
   readonly points: number;
+  readonly placement?: number | null;
+  readonly weightClass?: string | null;
 }
 
 export interface UpdateCompetitionResultInput {
@@ -88,6 +90,8 @@ export interface CompetitionResultView {
   readonly eventName: string;
   readonly eventDate: string;
   readonly points: number;
+  readonly placement: number | null;
+  readonly weightClass: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -143,6 +147,8 @@ function toView(row: CompetitionResultRow): CompetitionResultView {
     eventName: row.eventName,
     eventDate: row.eventDate.toISOString().slice(0, 10),
     points: row.points,
+    placement: row.placement,
+    weightClass: row.weightClass,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -179,6 +185,8 @@ export class RankingService {
           eventName: input.eventName,
           eventDate: input.eventDate,
           points: input.points,
+          placement: input.placement ?? null,
+          weightClass: input.weightClass ?? null,
           enteredById: actor.id,
         },
         tx,

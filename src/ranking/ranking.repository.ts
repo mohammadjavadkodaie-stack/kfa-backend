@@ -18,6 +18,9 @@ export interface CompetitionResultRow {
   readonly eventName: string;
   readonly eventDate: Date;
   readonly points: number;
+  /** Stage 22: what the public resume prints; either may be unknown. */
+  readonly placement: number | null;
+  readonly weightClass: string | null;
   readonly enteredById: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -39,6 +42,8 @@ export interface NewCompetitionResult {
   readonly eventName: string;
   readonly eventDate: Date;
   readonly points: number;
+  readonly placement?: number | null;
+  readonly weightClass?: string | null;
   readonly enteredById: string;
 }
 

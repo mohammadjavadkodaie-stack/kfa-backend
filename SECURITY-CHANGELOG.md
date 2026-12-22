@@ -3,6 +3,34 @@
 Short, newest first. Every entry is a control that is in the code; the last
 section lists proposals that still need an owner decision.
 
+## 2026-12-04 - stage 14, two-person approval removed
+
+- The approval queue is gone, not disabled: `POST /admin/pending-approvals`,
+  `POST /admin/pending-approvals/:id/approve` and the module behind them no longer
+  exist. Granting or revoking an admin, resetting a second factor and changing the
+  price all run **directly** for the caller who proved a fresh second factor
+  (`@RequireStepUp`), exactly like the other sensitive writes. Nothing waits for a
+  second person, and nothing answers 202 any more.
+- A row that was still `PENDING` is **cancelled, never executed**: the migration
+  marks it `CANCELLED`, no code path can read it, and the runtime role is reduced
+  to `SELECT` on `pending_approvals` (`db/roles.sql` applies the same grant on a
+  fresh database). A queued action can therefore neither be created again nor run
+  by a future bug.
+- Every sensitive action still lands in the append-only chain, and the **other**
+  owners are told afterwards through a new channel (`owner_sensitive_action`): an
+  in-site inbox row plus one email notice to a verified address. The acting owner
+  is excluded, and the notice names the action class only - no target id, no
+  reason, no address.
+- `GET /admin/audit` gives the **owners** a reader for the chain: an allowlisted
+  page (no ip hash, no chain hash, no `prevHash`), newest first, cursor paged,
+  `no-store`, OWNER only. Admins cannot read it - a role that decides accounts
+  should not also audit itself.
+- Ownership stays a deployment decision: `owner.grant` is still refused in the
+  policy for every caller, promotion and demotion remain OWNER-only, and an OWNER
+  is still not a target of any administrative action.
+- `DANGEROUS_ACTION_APPROVAL_ENABLED` is removed from the environment contract;
+  an old `.env` that still carries it boots normally and the value is ignored.
+
 ## 2026-11-23 - stage 1.1b, payment delivery hardened
 
 - A delivery is now one of three things: valid, forged, or "could not decide".

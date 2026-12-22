@@ -33,9 +33,29 @@ export interface AthleteProfileInput {
   readonly countryOfResidence: string;
   readonly city: string;
   readonly clubName?: string | null;
+  /// Required for a minor at submission time; ignored for an adult.
+  readonly coachName?: string | null;
+  readonly coachPhone?: string | null;
   readonly weightKg?: number | null;
   readonly heightCm?: number | null;
+  /** Stage 22: the public resume facts; every one of them is optional. */
+  readonly belt?: string | null;
+  readonly weightClass?: WeightClass | null;
+  readonly bio?: string | null;
+  readonly instagramHandle?: string | null;
+  readonly wins?: number;
+  readonly losses?: number;
 }
+
+/** The weight classes the ranking vocabulary and the resume share. */
+export const WEIGHT_CLASSES = [
+  'lightweight',
+  'welterweight',
+  'middleweight',
+  'heavyweight',
+] as const;
+
+export type WeightClass = (typeof WEIGHT_CLASSES)[number];
 
 /** One stored profile. `isMinor` is derived, so it is not part of the row. */
 export interface AthleteProfileRecord extends Required<AthleteProfileInput> {

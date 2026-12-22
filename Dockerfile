@@ -12,6 +12,7 @@ COPY prisma ./prisma
 RUN pnpm exec prisma generate
 COPY tsconfig*.json ./
 COPY src ./src
+COPY assets ./assets
 RUN pnpm build
 RUN pnpm prune --prod
 
@@ -23,6 +24,9 @@ RUN addgroup -S -g 10001 kfa && adduser -S -D -H -u 10001 -G kfa kfa
 COPY --from=build --chown=kfa:kfa /app/dist ./dist
 COPY --from=build --chown=kfa:kfa /app/node_modules ./node_modules
 COPY --from=build --chown=kfa:kfa /app/prisma ./prisma
+# Fonts and the brand mark the membership-card PDF is made of (stage 21). They
+# are small, static and read-only, and a card cannot be rendered without them.
+COPY --from=build --chown=kfa:kfa /app/assets ./assets
 COPY --from=build --chown=kfa:kfa /app/package.json ./package.json
 # The nightly backup runs inside this image (dist/scripts/run-backup.js) and
 # shells out to pg_dump, so the PostgreSQL client is part of the runtime stage.

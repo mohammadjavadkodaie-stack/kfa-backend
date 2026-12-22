@@ -24,6 +24,8 @@ import { validatePassword } from '../password/password.policy';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { SESSION_REPOSITORY, type SessionRepository } from '../session.repository';
 import { SecurityAlertService } from '../../security-alerts/security-alert.service';
+import { EmergencyAuthService } from '../emergency/emergency-auth.service';
+import { SiteLockService } from '../../site-lock/site-lock.service';
 
 const SIGNIN_IP_LIMIT = { limit: 20, windowSeconds: 900 } as const;
 const SIGNIN_DEVICE_LIMIT = { limit: 10, windowSeconds: 900 } as const;
@@ -33,6 +35,18 @@ const SIGNIN_FAIL_EMAIL_LIMIT = { limit: 30, windowSeconds: 3600 } as const;
 function invalidCredentials(): UnauthorizedException {
   return new UnauthorizedException({ error: 'invalid_credentials' });
 }
+
+/**
+ * A successful emergency sign-in (Stage 12.4a): deliberately not an `AuthResult`,
+ * because no account, session, device or cookie is involved.
+ */
+export interface EmergencySignInResult {
+  readonly emergencyToken: string;
+  readonly expiresAt: string;
+}
+
+/** What a sign-in hands back: a normal session, an emergency token, or a throttle. */
+export type EmailSignInResult = AuthResult | EmergencySignInResult;
 
 @Injectable()
 export class EmailAuthService {
@@ -44,6 +58,12 @@ export class EmailAuthService {
     @Inject(SESSION_REPOSITORY) private readonly sessions: SessionRepository,
     @Optional() private readonly emailCode?: EmailCodeService,
     @Optional() private readonly securityAlerts?: SecurityAlertService,
+    // Optional so a checkout without the three emergency settings still wires up.
+    @Optional() private readonly emergency?: EmergencyAuthService,
+    // Optional for the same reason: a checkout that never wired the site-lock
+    // module still builds, and a missing module can never refuse a login by
+    // itself (an absent service means "not locked").
+    @Optional() private readonly siteLock?: SiteLockService,
   ) {}
 
   async signIn(input: {
@@ -55,7 +75,7 @@ export class EmailAuthService {
     readonly ip: string;
     readonly userAgent?: string;
     readonly country?: string | null;
-  }): Promise<AuthResult> {
+  }): Promise<EmailSignInResult> {
     const throttle = async (
       scope: string,
       identifier: string,
@@ -78,6 +98,24 @@ export class EmailAuthService {
         SIGNIN_DEVICE_LIMIT.limit,
         SIGNIN_DEVICE_LIMIT.windowSeconds,
       );
+
+    // Stage 12.4a: the two emergency codes are checked after the signin rate
+    // limits and before any account lookup, failed-login counter or alert. A
+    // match is neither a normal login nor a failed one; a miss costs one SHA-256
+    // and two constant-time compares and leaves every counter untouched.
+    const emergency = await this.emergency?.tryLogin(input.email, input.password);
+
+    if (emergency !== undefined && emergency !== null) {
+      return { emergencyToken: emergency.token, expiresAt: emergency.expiresAt };
+    }
+
+    // Stage 12.4b: with the global site lock on, an ordinary login stops here -
+    // after the two emergency codes have had their chance above, and before the
+    // account lookup, the password check and every failed-login counter. The
+    // answer is the same generic shape the middleware gives every other route,
+    // and it says nothing about the account that was typed.
+    if ((await this.siteLock?.isLocked()) === true)
+      throw new ServiceUnavailableException({ error: 'service_unavailable' });
 
     const email = normalizeEmail(input.email);
     const failureIp = email === null ? null : `${email}:${input.ip}`;

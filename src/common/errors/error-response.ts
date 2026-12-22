@@ -42,6 +42,12 @@ export const SECOND_FACTOR_REQUIRED_CODE = 'second_factor_required';
 export const PROFILE_EDIT_LOCKED_CODE = 'profile_edit_locked';
 export const PROFILE_NOT_READY_CODE = 'profile_not_ready';
 export const PROFILE_WRONG_STATE_CODE = 'profile_wrong_state';
+/** The upload page has to show the content rules before the clip can be sent. */
+export const CONTENT_RULES_REQUIRED_CODE = 'content_rules_required';
+/** Stage 21: the resume is not approved, or the national-id number is missing. */
+export const MEMBERSHIP_NOT_READY_CODE = 'membership_not_ready';
+/** Stage 21: no competition period is open, so no card can be issued. */
+export const MEMBERSHIP_NO_PERIOD_CODE = 'membership_no_period';
 
 const PUBLIC_CODES: ReadonlySet<string> = new Set([
   STEP_UP_REQUIRED_CODE,
@@ -49,6 +55,9 @@ const PUBLIC_CODES: ReadonlySet<string> = new Set([
   PROFILE_EDIT_LOCKED_CODE,
   PROFILE_NOT_READY_CODE,
   PROFILE_WRONG_STATE_CODE,
+  CONTENT_RULES_REQUIRED_CODE,
+  MEMBERSHIP_NOT_READY_CODE,
+  MEMBERSHIP_NO_PERIOD_CODE,
 ]);
 
 export function genericMessageFor(statusCode: number): string {

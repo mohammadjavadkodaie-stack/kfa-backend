@@ -6,6 +6,7 @@ import type { PolicySubject } from '../auth/policy/access-policy';
 import { Role } from '../auth/roles';
 import type { Env } from '../config/env';
 import type { PrismaService } from '../database/prisma.service';
+import type { OwnerAction, OwnerAlerts } from '../ownership/owner-alerts';
 import { BillingCheckoutService } from './billing-checkout.service';
 import type { BillingPlan, BillingPlanRepository } from './billing-plan';
 import type { BillingStore, NewPayment, SubscriptionRow } from './billing.store';
@@ -28,6 +29,24 @@ const PLAN: BillingPlan = {
   priceUsd: '4.20',
   periodDays: 365,
 };
+
+/** The owner channel, recorded: who was told about which action. */
+class RecordingOwnerAlerts implements OwnerAlerts {
+  readonly alerts: { action: OwnerAction; actorId: string; requestId: string }[] = [];
+
+  async alert(action: OwnerAction, input: { actorId: string; requestId: string }): Promise<void> {
+    this.alerts.push({ action, ...input });
+  }
+}
+
+class FailingOwnerAlerts implements OwnerAlerts {
+  calls = 0;
+
+  async alert(): Promise<void> {
+    this.calls += 1;
+    throw new Error('owner channel unavailable');
+  }
+}
 
 class FakePlans implements BillingPlanRepository {
   plan: BillingPlan | null = PLAN;
@@ -185,6 +204,7 @@ function build(
     sessions?: PaymentSessionClients;
     audit?: FakeAudit;
     plans?: FakePlans;
+    owners?: OwnerAlerts;
   } = {},
 ) {
   const plans = options.plans ?? new FakePlans();
@@ -201,6 +221,7 @@ function build(
   const logger = new RecordingLogger();
   const prisma = new FakePrisma(plans);
   const env = { BILLING_RETURN_URL: RETURN_URL, ...options.env } as unknown as Env;
+  const owners: OwnerAlerts = options.owners ?? new RecordingOwnerAlerts();
   const service = new BillingCheckoutService(
     plans,
     store,
@@ -209,9 +230,10 @@ function build(
     audit as unknown as AuditService,
     logger as unknown as PinoLogger,
     prisma as unknown as PrismaService,
+    owners,
   );
 
-  return { service, plans, store, nowPayments, paypal, audit, logger, prisma };
+  return { service, plans, store, nowPayments, paypal, audit, logger, prisma, owners };
 }
 
 function withStatus(status: SubscriptionStatus, expiresAt: Date | null = null): SubscriptionRow {
@@ -360,6 +382,32 @@ describe('BillingCheckoutService', () => {
 
       expect(prisma.transactions).toBe(0);
       expect(audit.records).toHaveLength(0);
+    });
+
+    it('tells the owners once the new price is stored', async () => {
+      const owners = new RecordingOwnerAlerts();
+      const { service } = build({ owners });
+
+      await service.changePrice({ id: USER_ID, role: Role.ADMIN }, '4.50', REQUEST_ID);
+
+      expect(owners.alerts).toEqual([
+        { action: 'billing_price_changed', actorId: USER_ID, requestId: REQUEST_ID },
+      ]);
+    });
+
+    it('keeps the stored price when the owner channel fails', async () => {
+      const owners = new FailingOwnerAlerts();
+      const { service, plans, logger } = build({ owners });
+
+      await expect(
+        service.changePrice({ id: USER_ID, role: Role.ADMIN }, '4.50', REQUEST_ID),
+      ).resolves.toMatchObject({ priceUsd: '4.50' });
+
+      expect(owners.calls).toBe(1);
+      expect(plans.plan?.priceUsd).toBe('4.50');
+      expect(logger.warns).toEqual([
+        { requestId: REQUEST_ID, action: 'billing.owner_alert.failed' },
+      ]);
     });
   });
 

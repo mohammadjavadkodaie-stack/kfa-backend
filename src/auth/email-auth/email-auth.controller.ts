@@ -28,7 +28,11 @@ import { normalizeEmail } from '../email/email';
 import { OriginCheckGuard } from '../guards/origin.guard';
 import { SESSION_REPOSITORY, type SessionRepository } from '../session.repository';
 import { REFRESH_COOKIE_NAME, refreshCookieOptions } from '../token/refresh-token';
-import { EmailAuthService } from './email-auth.service';
+import {
+  EmailAuthService,
+  type EmailSignInResult,
+  type EmergencySignInResult,
+} from './email-auth.service';
 import {
   emailSignInSchema,
   emailSignUpSchema,
@@ -68,6 +72,15 @@ function responseBody(response: Response, result: AuthResult): SessionResponseBo
     tokenType: result.credentials.tokenType,
     expiresIn: result.credentials.expiresIn,
   };
+}
+
+/**
+ * Tells the two successful sign-in shapes apart. An emergency result must never
+ * pass through `responseBody`, which would set the refresh cookie for a login
+ * that created no session.
+ */
+function isEmergencyResult(result: EmailSignInResult): result is EmergencySignInResult {
+  return 'emergencyToken' in result;
 }
 
 function serviceResponse(error: unknown): Record<string, unknown> {
@@ -267,6 +280,13 @@ export class EmailAuthController {
         country: readClientCountry(request.headers, this.env.TRUST_CF_COUNTRY_HEADER),
         ...requestContext(request),
       });
+      // Stage 12.4a: an emergency login answers with the token and its expiry
+      // and nothing else - no cookie, no session, and it is never cached.
+      if (isEmergencyResult(result)) {
+        response.setHeader('Cache-Control', 'no-store');
+
+        return { emergencyToken: result.emergencyToken, expiresAt: result.expiresAt };
+      }
       if (result.outcome === 'throttled')
         return writeTooManyRequests(response, request, result.retryAfterSeconds);
       return responseBody(response, result);

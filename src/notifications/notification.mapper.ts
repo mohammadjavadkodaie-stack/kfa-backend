@@ -19,6 +19,21 @@ const SUBSCRIPTION_STATUSES: readonly string[] = [
   'reversed',
 ];
 
+/**
+ * The closed vocabulary of actions an owner is told about. It is the same list
+ * the producers use, so a row can never carry an action the catalog cannot
+ * render.
+ */
+const OWNER_ACTIONS: readonly string[] = [
+  'admin_granted',
+  'admin_revoked',
+  'totp_reset',
+  'billing_price_changed',
+  'owner_signed_in',
+  'owner_seat_changed',
+  'site_lock_changed',
+];
+
 export interface NotificationView {
   readonly id: string;
   readonly type: NotificationRecord['kind'];
@@ -26,6 +41,7 @@ export interface NotificationView {
   readonly createdAt: string;
   readonly read: boolean;
   readonly params?: { readonly status: string };
+  readonly ownerAction?: { readonly action: string };
 }
 
 /** A row the client could not render (an unknown param value) maps to `null`. */
@@ -44,6 +60,14 @@ export function toNotificationView(record: NotificationRecord): NotificationView
     if (typeof status !== 'string' || !allowed.includes(status)) return null;
 
     return { ...view, params: { status } };
+  }
+
+  if (record.kind === 'owner_sensitive_action') {
+    const action = record.params.action;
+
+    if (typeof action !== 'string' || !OWNER_ACTIONS.includes(action)) return null;
+
+    return { ...view, ownerAction: { action } };
   }
 
   return view;

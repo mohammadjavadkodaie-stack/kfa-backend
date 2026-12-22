@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import {
   ForbiddenException,
   Inject,
-  Optional,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -22,9 +21,8 @@ import {
 import { TOTP_REPOSITORY, type TotpRepository } from '../auth/totp/totp.repository';
 import { isUuid } from '../common/middleware/request-id.middleware';
 import { PrismaService } from '../database/prisma.service';
-import { DangerousActionsService } from '../dangerous-actions/dangerous-actions.service';
+import { OWNER_ALERTS, type OwnerAlerts } from '../ownership/owner-alerts';
 import type { AdminUsersFilter } from './admin-users.dto';
-import { OWNER_NOTIFIER, type OwnerNotifier } from './owner-notifier';
 
 /** Audit names for the actions this module performs; the set is closed. */
 export const ADMIN_AUDIT_ACTIONS = {
@@ -100,10 +98,9 @@ export class AdminUsersService {
     private readonly policy: AccessPolicyService,
     private readonly audit: AuditService,
     private readonly logger: PinoLogger,
-    @Inject(OWNER_NOTIFIER) private readonly notifier: OwnerNotifier,
+    @Inject(OWNER_ALERTS) private readonly owners: OwnerAlerts,
     // The moderation rows and their audit trail share one transaction.
     private readonly prisma: PrismaService,
-    @Optional() private readonly dangerous?: DangerousActionsService,
   ) {}
 
   /**
@@ -285,30 +282,17 @@ export class AdminUsersService {
    * therefore leaves the role as it was and records nothing.
    *
    * The compare-and-set and its audit row share one transaction, so a trail that
-   * cannot be written rolls the promotion back. The owner is told only after
-   * that transaction commits, so a rolled-back grant is never announced.
+   * cannot be written rolls the promotion back. The other owners are told only
+   * after that transaction commits, so a rolled-back grant is never announced.
    *
    * A retry after an interrupted grant finds the target already an admin: it
    * still revokes and records nothing, exactly like a repeated block.
+   *
+   * There is no approval queue in front of this any more: the caller proved a
+   * fresh second factor (`@RequireStepUp`), the change is audited, and the other
+   * owners are told afterwards. Nothing waits for a second person.
    */
-  async grantAdmin(actor: PolicySubject, id: string, requestId: string): Promise<any> {
-    const target = await this.grantTarget(actor, id);
-    if (actor.role !== Role.OWNER && this.dangerous !== undefined)
-      return this.dangerous.runOrQueue(
-        actor,
-        'ADMIN_GRANT',
-        { targetId: target.id, role: Role.ADMIN },
-        () => this.grantAdminNow(actor, id, requestId),
-      );
-    return this.grantAdminNow(actor, id, requestId);
-  }
-
-  /** Executes an already-approved grant without entering the dangerous-action queue. */
-  async executeGrantAdmin(actor: PolicySubject, id: string, requestId: string): Promise<void> {
-    return this.grantAdminNow(actor, id, requestId);
-  }
-
-  private async grantAdminNow(actor: PolicySubject, id: string, requestId: string): Promise<void> {
+  async grantAdmin(actor: PolicySubject, id: string, requestId: string): Promise<void> {
     const target = await this.grantTarget(actor, id);
 
     try {
@@ -348,7 +332,7 @@ export class AdminUsersService {
     // Never for a rolled-back change: there is no privilege to announce.
     if (!granted) return;
 
-    await this.notifyOwner(actor.id, target.id, requestId);
+    await this.alertOwners('admin_granted', actor.id, requestId);
   }
 
   /**
@@ -367,24 +351,7 @@ export class AdminUsersService {
    * separate permission and is left untouched: the demotion changes the role and
    * nothing else.
    */
-  async revokeAdmin(actor: PolicySubject, id: string, requestId: string): Promise<any> {
-    const target = await this.adminOnlyTarget(actor, id, AccessAction.ADMIN_REVOKE);
-    if (actor.role !== Role.OWNER && this.dangerous !== undefined)
-      return this.dangerous.runOrQueue(
-        actor,
-        'ADMIN_REVOKE',
-        { targetId: target.id, role: Role.USER },
-        () => this.revokeAdminNow(actor, id, requestId),
-      );
-    return this.revokeAdminNow(actor, id, requestId);
-  }
-
-  /** Executes an already-approved revoke without entering the dangerous-action queue. */
-  async executeRevokeAdmin(actor: PolicySubject, id: string, requestId: string): Promise<void> {
-    return this.revokeAdminNow(actor, id, requestId);
-  }
-
-  private async revokeAdminNow(actor: PolicySubject, id: string, requestId: string): Promise<void> {
+  async revokeAdmin(actor: PolicySubject, id: string, requestId: string): Promise<void> {
     const target = await this.adminOnlyTarget(actor, id, AccessAction.ADMIN_REVOKE);
 
     try {
@@ -400,7 +367,7 @@ export class AdminUsersService {
       throw new InternalServerErrorException();
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const revoked = await this.prisma.$transaction(async (tx) => {
       if (!(await this.demote(target, tx))) return;
 
       await this.recordSuccess(
@@ -411,7 +378,11 @@ export class AdminUsersService {
         { from: Role.ADMIN, to: Role.USER },
         tx,
       );
+
+      return true;
     });
+
+    if (revoked === true) await this.alertOwners('admin_revoked', actor.id, requestId);
   }
 
   /**
@@ -442,7 +413,7 @@ export class AdminUsersService {
       throw new InternalServerErrorException();
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const removed = await this.prisma.$transaction(async (tx) => {
       if (!(await this.totp.deleteCredential(target.id, tx))) return;
 
       await this.recordSuccess(
@@ -453,7 +424,12 @@ export class AdminUsersService {
         { role: Role.ADMIN },
         tx,
       );
+
+      return true;
     });
+
+    // Only a reset that actually removed a factor is worth telling anyone about.
+    if (removed === true) await this.alertOwners('totp_reset', actor.id, requestId);
   }
 
   /**
@@ -578,25 +554,20 @@ export class AdminUsersService {
   }
 
   /**
-   * Best effort by contract: the grant already committed, so a failed delivery
-   * is logged without ids and never undoes the privilege.
+   * Best effort by contract: the change already committed, so a failed delivery
+   * is logged without ids and never undoes it. The alert service keeps its own
+   * failures quiet; this guard is only here so a future adapter cannot turn an
+   * inbox or mail outage into a failed admin action.
    */
-  private async notifyOwner(
+  private async alertOwners(
+    action: 'admin_granted' | 'admin_revoked' | 'totp_reset',
     actorId: string,
-    targetId: string,
     requestId: string,
-  ): Promise<boolean> {
+  ): Promise<void> {
     try {
-      await this.notifier.notifyAdminGranted({ actorId, targetId, at: new Date() });
-
-      return true;
+      await this.owners.alert(action, { actorId, requestId });
     } catch {
-      this.logger.warn(
-        { requestId, action: ADMIN_AUDIT_ACTIONS.ADMIN_GRANT },
-        'owner notify failed',
-      );
-
-      return false;
+      this.logger.warn({ requestId, ownerAction: action }, 'owner alert failed');
     }
   }
 

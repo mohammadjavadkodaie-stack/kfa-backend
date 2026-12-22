@@ -243,7 +243,6 @@ describe('loadEnv', () => {
       LOG_LEVEL: 'debug',
       TRUSTED_PROXY_COUNT: 1,
       TRUST_CF_COUNTRY_HEADER: false,
-      DANGEROUS_ACTION_APPROVAL_ENABLED: true,
       BODY_LIMIT_BYTES: 2048,
       CAPTCHA_PROVIDER: 'fake',
       EMAIL_PROVIDER: 'fake',
@@ -804,5 +803,64 @@ describe('the ClamAV settings', () => {
       expect((error as Error).message).toContain('CLAMAV_HOST');
       expect((error as Error).message).not.toContain(sentinel);
     }
+  });
+});
+
+describe('the emergency owner login settings', () => {
+  const EMERGENCY_ENV: NodeJS.ProcessEnv = {
+    EMERGENCY_CODE_A_SHA256: '1a'.repeat(32),
+    EMERGENCY_CODE_B_SHA256: 'b4'.repeat(32),
+    EMERGENCY_TOKEN_SECRET: 'unit-test-emergency-token-secret-0123456789',
+  };
+
+  it('stays off when none of the three settings is set', () => {
+    const env = loadEnv({ ...BASE_ENV });
+
+    expect(env.EMERGENCY_CODE_A_SHA256).toBeUndefined();
+    expect(env.EMERGENCY_CODE_B_SHA256).toBeUndefined();
+    expect(env.EMERGENCY_TOKEN_SECRET).toBeUndefined();
+    // Not required in production either: the feature is simply absent.
+    expect(() => loadEnv({ ...PROD_ENV })).not.toThrow();
+  });
+
+  it('rejects a partial configuration in every environment', () => {
+    expect(() =>
+      loadEnv({ ...BASE_ENV, EMERGENCY_CODE_A_SHA256: EMERGENCY_ENV.EMERGENCY_CODE_A_SHA256 }),
+    ).toThrow(/EMERGENCY_CODE_B_SHA256.*is required when any emergency setting is set/);
+    expect(() =>
+      loadEnv({
+        ...BASE_ENV,
+        EMERGENCY_CODE_A_SHA256: EMERGENCY_ENV.EMERGENCY_CODE_A_SHA256,
+        EMERGENCY_CODE_B_SHA256: EMERGENCY_ENV.EMERGENCY_CODE_B_SHA256,
+      }),
+    ).toThrow(/EMERGENCY_TOKEN_SECRET.*is required when any emergency setting is set/);
+    expect(() =>
+      loadEnv({ ...PROD_ENV, EMERGENCY_TOKEN_SECRET: EMERGENCY_ENV.EMERGENCY_TOKEN_SECRET }),
+    ).toThrow(/EMERGENCY_CODE_A_SHA256.*is required when any emergency setting is set/);
+  });
+
+  it('rejects a digest that is not 64 lowercase hex characters', () => {
+    expect(() =>
+      loadEnv({ ...BASE_ENV, ...EMERGENCY_ENV, EMERGENCY_CODE_A_SHA256: 'z'.repeat(64) }),
+    ).toThrow(/EMERGENCY_CODE_A_SHA256/);
+    expect(() =>
+      loadEnv({ ...BASE_ENV, ...EMERGENCY_ENV, EMERGENCY_CODE_A_SHA256: 'ab'.repeat(31) }),
+    ).toThrow(/EMERGENCY_CODE_A_SHA256/);
+    expect(() =>
+      loadEnv({ ...BASE_ENV, ...EMERGENCY_ENV, EMERGENCY_CODE_B_SHA256: 'AB'.repeat(32) }),
+    ).toThrow(/EMERGENCY_CODE_B_SHA256/);
+  });
+
+  it('rejects a signing secret shorter than 32 characters', () => {
+    expect(() =>
+      loadEnv({ ...BASE_ENV, ...EMERGENCY_ENV, EMERGENCY_TOKEN_SECRET: 'too-short' }),
+    ).toThrow(/EMERGENCY_TOKEN_SECRET/);
+  });
+
+  it('accepts all three together, in production too', () => {
+    expect(loadEnv({ ...BASE_ENV, ...EMERGENCY_ENV }).EMERGENCY_TOKEN_SECRET).toBe(
+      EMERGENCY_ENV.EMERGENCY_TOKEN_SECRET,
+    );
+    expect(() => loadEnv({ ...PROD_ENV, ...EMERGENCY_ENV })).not.toThrow();
   });
 });

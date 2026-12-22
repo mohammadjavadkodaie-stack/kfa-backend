@@ -2,17 +2,17 @@ import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { TotpModule } from '../auth/totp/totp.module';
-import { DangerousActionsModule } from '../dangerous-actions/dangerous-actions.module';
 import { noStoreMiddleware } from '../common/middleware/no-store.middleware';
+import { OwnershipModule } from '../ownership/ownership.module';
 import { AdminUsersController } from './admin-users.controller';
 import { AdminUsersService } from './admin-users.service';
-import { LogOwnerNotifier, OWNER_NOTIFIER } from './owner-notifier';
 
 @Module({
-  // TotpModule supplies the credential store the owner reset deletes from.
-  imports: [AuthModule, AuditModule, TotpModule, DangerousActionsModule],
+  // TotpModule supplies the credential store the owner reset deletes from;
+  // OwnershipModule the owner alert channel every privileged change reports to.
+  imports: [AuthModule, AuditModule, TotpModule, OwnershipModule],
   controllers: [AdminUsersController],
-  providers: [AdminUsersService, { provide: OWNER_NOTIFIER, useClass: LogOwnerNotifier }],
+  providers: [AdminUsersService],
   exports: [AdminUsersService],
 })
 export class AdminUsersModule implements NestModule {

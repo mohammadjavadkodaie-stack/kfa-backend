@@ -3,6 +3,8 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { z } from 'zod';
 
+import { WEIGHT_CLASSES } from '../athlete/profile/athlete-profile.repository';
+
 /**
  * The wire gate for staff-entered competition results.
  *
@@ -48,6 +50,9 @@ const eventNameSchema = z
 
 const pointsSchema = z.number().int().min(MIN_RESULT_POINTS).max(MAX_RESULT_POINTS);
 
+/** Longest placement the panel accepts; a medal is 1, 2 or 3. */
+const placementSchema = z.number().int().min(1).max(99).nullable().optional();
+
 /**
  * `POST /staff/ranking/results`.
  *
@@ -60,6 +65,9 @@ export const createCompetitionResultSchema = z.strictObject({
   eventName: eventNameSchema,
   eventDate: eventDateSchema,
   points: pointsSchema,
+  /** Stage 22: what the public resume prints; both may be left out. */
+  placement: placementSchema,
+  weightClass: z.enum(WEIGHT_CLASSES).nullable().optional(),
 });
 
 export type CreateCompetitionResultWire = z.infer<typeof createCompetitionResultSchema>;

@@ -42,6 +42,7 @@ class PermissiveRateLimit {
 }
 
 export interface AdminAuditRow {
+  readonly id: string;
   readonly action: string;
   readonly actorId: string | null;
   readonly targetId: string | null;
@@ -51,7 +52,7 @@ export interface AdminAuditRow {
 }
 
 /** Same in-memory Prisma replacement as the moderation suite: real hashing, no rows. */
-function createAuditPrisma(): {
+function createAuditPrisma(sessions: InMemorySessionRepository): {
   prisma: object;
   rows: AdminAuditRow[];
   /** Active identity documents per owner, so a suite can grant the submit precondition. */
@@ -97,6 +98,89 @@ function createAuditPrisma(): {
       count: ({ where }: { where: { ownerUserId: string } }): Promise<number> =>
         Promise.resolve(documents.get(where.ownerUserId) ?? 0),
     },
+    /**
+     * The owner lookup the alert channel performs. It reads the same accounts the
+     * session store holds, so a suite sees exactly who would be told.
+     */
+    auditLog: {
+      ...tx.auditLog,
+      /**
+       * One page of the trail, newest first - the same rules the Prisma query
+       * states: an optional action, an optional cursor, and one row more than the
+       * page so `nextCursor` is a fact.
+       */
+      findMany: ({
+        where,
+        take,
+        select,
+      }: {
+        where?: {
+          action?: string;
+          OR?: { createdAt?: { lt: Date }; id?: { lt: string } }[];
+        };
+        take: number;
+        select?: Record<string, boolean>;
+      }): Promise<Partial<AdminAuditRow>[]> => {
+        const cursorDate = where?.OR?.find((clause) => clause.createdAt !== undefined)?.createdAt
+          ?.lt;
+        const cursorId = where?.OR?.find((clause) => clause.id !== undefined)?.id?.lt;
+
+        const filtered = rows
+          .filter((row) => where?.action === undefined || row.action === where.action)
+          .filter((row) => {
+            if (cursorDate === undefined || cursorId === undefined) return true;
+
+            // Same ordering the query states: (createdAt desc, id desc).
+            if (row.createdAt.getTime() !== cursorDate.getTime())
+              return row.createdAt.getTime() < cursorDate.getTime();
+
+            return row.id < cursorId;
+          })
+          .sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id),
+          );
+
+        const page = filtered.slice(0, take);
+
+        // Prisma returns only the selected columns; the double does the same so a
+        // suite can prove an ip hash or a chain field never leaves the query.
+        if (select === undefined) return Promise.resolve(page);
+
+        return Promise.resolve(
+          page.map((row) => {
+            const picked: Record<string, unknown> = {};
+
+            for (const key of Object.keys(select)) {
+              if (select[key] === true)
+                picked[key] = (row as unknown as Record<string, unknown>)[key];
+            }
+
+            return picked as Partial<AdminAuditRow>;
+          }),
+        );
+      },
+    },
+    user: {
+      findMany: ({
+        where,
+      }: {
+        where: { role?: string; status?: string; id?: { not: string } };
+      }): Promise<{ id: string; email: string | null; emailVerifiedAt: Date | null }[]> => {
+        const owners = [...sessions.users.values()]
+          .filter((user) => where.role === undefined || user.role === where.role)
+          .filter((user) => where.status === undefined || user.status === where.status)
+          .filter((user) => where.id?.not === undefined || user.id !== where.id.not)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+        return Promise.resolve(
+          owners.map((user) => ({
+            id: user.id,
+            email: user.email ?? null,
+            emailVerifiedAt: user.emailVerifiedAt ?? null,
+          })),
+        );
+      },
+    },
   };
 
   return { prisma, rows, documents };
@@ -120,7 +204,7 @@ export async function createAdminHarness(
   env: TestEnvOverrides = {},
 ) {
   const sessions = new InMemorySessionRepository();
-  const auditPrisma = createAuditPrisma();
+  const auditPrisma = createAuditPrisma(sessions);
   const billing = new InMemoryBillingStore();
   let sequence = 0;
 

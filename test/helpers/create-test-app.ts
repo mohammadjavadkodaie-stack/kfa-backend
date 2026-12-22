@@ -22,6 +22,10 @@ import {
 import { ENV } from '../../src/config/config.module';
 import type { Env } from '../../src/config/env';
 import { PrismaService } from '../../src/database/prisma.service';
+import {
+  VIDEO_PROCESSOR,
+  type VideoProcessor,
+} from '../../src/athlete/media/ffmpeg/video-processor';
 import { DOCUMENT_STORAGE, type DocumentStorage } from '../../src/documents/document-storage';
 import { VIRUS_SCANNER } from '../../src/documents/documents.module';
 import type { VirusScanner } from '../../src/documents/ingest/virus-scanner';
@@ -38,6 +42,7 @@ import {
   STAFF_REVIEW_REPOSITORY,
   type StaffReviewRepository,
 } from '../../src/staff-review/staff-review.repository';
+import { SUPPORT_REPOSITORY, type SupportRepository } from '../../src/support/support.repository';
 import { TestController } from './test.controller';
 import { applyTestEnv, type TestEnvOverrides } from './test-env';
 
@@ -85,6 +90,10 @@ export interface CreateTestAppOptions {
   readonly webhookVerifiers?: WebhookVerifiers;
   /** In-memory subscription rows, so review/athlete reads run without PostgreSQL. */
   readonly billingStore?: BillingStore;
+  /** In-memory support tables, so the chat routes run without PostgreSQL. */
+  readonly supportRepository?: SupportRepository;
+  /** A fake ffmpeg, so no suite has to transcode a real clip. */
+  readonly videoProcessor?: VideoProcessor;
 }
 
 /**
@@ -158,6 +167,14 @@ export async function createTestApp(
     builder = builder
       .overrideProvider(NOTIFICATION_REPOSITORY)
       .useValue(options.notificationRepository);
+  }
+
+  if (options.videoProcessor !== undefined) {
+    builder = builder.overrideProvider(VIDEO_PROCESSOR).useValue(options.videoProcessor);
+  }
+
+  if (options.supportRepository !== undefined) {
+    builder = builder.overrideProvider(SUPPORT_REPOSITORY).useValue(options.supportRepository);
   }
 
   if (options.documentStorage !== undefined) {

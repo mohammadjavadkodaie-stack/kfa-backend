@@ -14,7 +14,7 @@ import { Role } from '../auth/roles';
 import { InMemoryTotpRepository } from '../auth/totp/in-memory-totp.repository';
 import type { PrismaService } from '../database/prisma.service';
 import { ADMIN_AUDIT_ACTIONS, AdminUsersService } from './admin-users.service';
-import { LogOwnerNotifier, type AdminGrantedNotice, type OwnerNotifier } from './owner-notifier';
+import type { OwnerAction, OwnerAlerts } from '../ownership/owner-alerts';
 
 const OWNER_ID = '11111111-1111-4111-8111-111111111111';
 const ADMIN_ID = '22222222-2222-4222-8222-222222222222';
@@ -87,21 +87,20 @@ class CountingSessions extends InMemorySessionRepository {
 }
 
 /** Keeps what the owner would receive, so a spec can prove ids are all it holds. */
-class RecordingNotifier implements OwnerNotifier {
-  readonly notices: AdminGrantedNotice[] = [];
+class RecordingNotifier implements OwnerAlerts {
+  readonly notices: { action: OwnerAction; actorId: string; requestId: string }[] = [];
 
-  async notifyAdminGranted(notice: AdminGrantedNotice): Promise<void> {
-    this.notices.push(notice);
+  async alert(action: OwnerAction, input: { actorId: string; requestId: string }): Promise<void> {
+    this.notices.push({ action, ...input });
   }
 }
 
-class FailingNotifier implements OwnerNotifier {
+class FailingNotifier implements OwnerAlerts {
   calls = 0;
 
-  async notifyAdminGranted(): Promise<void> {
+  async alert(): Promise<void> {
     this.calls += 1;
-
-    throw new Error('the messaging gateway is unavailable');
+    throw new Error('owner channel unavailable');
   }
 }
 
@@ -206,7 +205,7 @@ class TransactionTotp extends InMemoryTotpRepository {
 function createHarness(
   audit: FakeAudit = new FakeAudit(),
   sessions: InMemorySessionRepository = new InMemorySessionRepository(),
-  notifier: OwnerNotifier = new LogOwnerNotifier(new RecordingLogger() as unknown as PinoLogger),
+  notifier: OwnerAlerts = new RecordingNotifier(),
   totp: InMemoryTotpRepository = new InMemoryTotpRepository(),
   prisma: FakePrisma = new FakePrisma(sessions, totp),
 ) {
@@ -385,31 +384,6 @@ describe('revokeAllSessionsOrFail', () => {
   });
 });
 
-describe('LogOwnerNotifier', () => {
-  it('writes one line without contact data', async () => {
-    const logger = new RecordingLogger();
-    const notifier = new LogOwnerNotifier(logger as unknown as PinoLogger);
-
-    await notifier.notifyAdminGranted({
-      actorId: OWNER_ID,
-      targetId: USER_ID,
-      at: new Date('2026-03-01T00:00:00.000Z'),
-    });
-
-    expect(logger.infos).toHaveLength(1);
-    expect(logger.infos[0]?.payload).toEqual({
-      actorId: OWNER_ID,
-      targetId: USER_ID,
-      at: '2026-03-01T00:00:00.000Z',
-    });
-
-    const logged = JSON.stringify(logger.infos);
-
-    expect(logged).not.toContain(PHONE);
-    expect(logged).not.toContain(USERNAME);
-  });
-});
-
 /** What a refused call looks like from outside: a status and a generic body. */
 async function refusal(run: () => Promise<void>): Promise<{ status: number; body: unknown }> {
   try {
@@ -434,7 +408,7 @@ function seed(sessions: InMemorySessionRepository): void {
 function moderationHarness(
   sessions: InMemorySessionRepository = new InMemorySessionRepository(),
   audit: FakeAudit = new FakeAudit(),
-  notifier: OwnerNotifier = new RecordingNotifier(),
+  notifier: OwnerAlerts = new RecordingNotifier(),
 ) {
   seed(sessions);
 
@@ -466,7 +440,7 @@ async function giveSessions(
 function grantHarness(
   sessions: InMemorySessionRepository = new InMemorySessionRepository(),
   audit: FakeAudit = new FakeAudit(),
-  notifier: OwnerNotifier = new RecordingNotifier(),
+  notifier: OwnerAlerts = new RecordingNotifier(),
 ) {
   seed(sessions);
   sessions.seedUser({
@@ -489,7 +463,7 @@ function grantHarness(
 function revokeHarness(
   sessions: InMemorySessionRepository = new InMemorySessionRepository(),
   audit: FakeAudit = new FakeAudit(),
-  notifier: OwnerNotifier = new RecordingNotifier(),
+  notifier: OwnerAlerts = new RecordingNotifier(),
 ) {
   seed(sessions);
   sessions.seedUser({
@@ -800,8 +774,8 @@ describe('grant admin', () => {
 
     const notice = notifier.notices[0];
 
-    expect(notice).toEqual({ actorId: OWNER_ID, targetId: USER_ID, at: expect.any(Date) });
-    expect(Object.keys(notice ?? {}).sort()).toEqual(['actorId', 'at', 'targetId']);
+    expect(notice).toEqual({ action: 'admin_granted', actorId: OWNER_ID, requestId: REQUEST_ID });
+    expect(Object.keys(notice ?? {}).sort()).toEqual(['action', 'actorId', 'requestId']);
     expect(JSON.stringify(notice)).not.toContain(USERNAME);
     expect(JSON.stringify(notice)).not.toContain('+14155550102');
   });
@@ -825,7 +799,7 @@ describe('grant admin', () => {
       to: Role.ADMIN,
       notified: true,
     });
-    expect(logger.warns.map((call) => call.message)).toEqual(['owner notify failed']);
+    expect(logger.warns.map((call) => call.message)).toEqual(['owner alert failed']);
   });
 
   it('writes the role change and its audit row in one transaction', async () => {
@@ -1093,7 +1067,7 @@ function resetHarness(
   sessions: InMemorySessionRepository = new InMemorySessionRepository(),
   audit: FakeAudit = new FakeAudit(),
   totp: InMemoryTotpRepository = new InMemoryTotpRepository(),
-  notifier: OwnerNotifier = new RecordingNotifier(),
+  notifier: OwnerAlerts = new RecordingNotifier(),
 ) {
   seed(sessions);
   sessions.seedUser({

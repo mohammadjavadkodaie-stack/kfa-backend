@@ -7,6 +7,7 @@ import {
   createBreakGlassPrisma,
   createTestPrisma,
   describeWithBreakGlass,
+  withoutRowGuards,
 } from './helpers/database';
 
 /**
@@ -84,11 +85,15 @@ describeWithBreakGlass('admin user CAS (PostgreSQL)', () => {
       return;
     }
 
-    await asOperator(async (tx) => {
-      for (const id of ids) {
-        await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
-      }
-    });
+    // The owner triggers refuse a delete for every role, so the fixture's own
+    // cleanup lifts them for this one statement and puts them back.
+    await asOperator((tx) =>
+      withoutRowGuards(tx as unknown as PrismaClient, ['users'], async () => {
+        for (const id of ids) {
+          await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
+        }
+      }),
+    );
   }
 
   function readUser(id: string) {

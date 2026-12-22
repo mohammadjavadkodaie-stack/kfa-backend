@@ -78,6 +78,8 @@ enum DocumentKind {
   NATIONAL_ID
   MEDAL
   CERTIFICATE
+  /// Stage 20: the teacher's (coach's) letter a minor has to upload.
+  COACH_LETTER
 }
 
 enum DocumentStatus {
@@ -91,34 +93,45 @@ enum DocumentStatus {
 /// `WHERE role = 'OWNER'`, created by
 /// prisma/migrations/20261107120000_single_owner_partial_index/migration.sql.
 model User {
-  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Optional since E2-a: an email-only account has no number. Still unique.
-  phone            String?      @unique
+  phone                  String?                 @unique
   /// Stored normalized (lowercase, ASCII/punycode domain); NULL until linked.
-  email            String?      @unique
-  passwordHash     String?      @map("password_hash")
-  emailVerifiedAt  DateTime?    @map("email_verified_at") @db.Timestamptz(6)
-  username         String       @unique
-  role             Role         @default(USER)
+  email                  String?                 @unique
+  passwordHash           String?                 @map("password_hash")
+  emailVerifiedAt        DateTime?               @map("email_verified_at") @db.Timestamptz(6)
+  username               String                  @unique
+  role                   Role                    @default(USER)
+  /// Which of the two owner seats this row holds. False for every non-owner and
+  /// for the primary seat; true marks the emergency seat. The pair of partial
+  /// unique indexes in 20261204170000_owner_seats makes the seat unique, so the
+  /// site can never hold a third owner.
+  isEmergencyOwner       Boolean                 @default(false) @map("is_emergency_owner")
   /// Permission to verify identities, granted independently of `role`.
-  identityVerifier Boolean      @default(false) @map("identity_verifier")
-  isApprover       Boolean      @default(false) @map("is_approver")
-  status           UserStatus   @default(ACTIVE)
-  phoneVerifiedAt  DateTime?    @map("phone_verified_at") @db.Timestamptz(6)
-  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  devices          Device[]
-  sessions         Session[]
-  totpCredential   TotpCredential?
-  recoveryCodes    RecoveryCode[]
-  athleteProfile   AthleteProfile?
-  documents        IdentityDocument[]
-  notifications    Notification[]
-  subscriptions    Subscription[]
-  photoReports     PhotoReport[]
-  athleteFollows   AthleteFollow[] @relation("AthleteFollowFollower")
-  photoLikes       PhotoLike[]
-  competitionResults CompetitionResult[] @relation("CompetitionResultEnteredBy")
+  identityVerifier       Boolean                 @default(false) @map("identity_verifier")
+  isApprover             Boolean                 @default(false) @map("is_approver")
+  status                 UserStatus              @default(ACTIVE)
+  phoneVerifiedAt        DateTime?               @map("phone_verified_at") @db.Timestamptz(6)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  devices                Device[]
+  sessions               Session[]
+  totpCredential         TotpCredential?
+  recoveryCodes          RecoveryCode[]
+  athleteProfile         AthleteProfile?
+  documents              IdentityDocument[]
+  notifications          Notification[]
+  subscriptions          Subscription[]
+  photoReports           PhotoReport[]
+  athleteFollows         AthleteFollow[]         @relation("AthleteFollowFollower")
+  photoLikes             PhotoLike[]
+  videoLikes             VideoLike[]
+  videoComments          VideoComment[]
+  videoReports           VideoReport[]
+  contentRulesAcceptance ContentRulesAcceptance?
+  competitionResults     CompetitionResult[]     @relation("CompetitionResultEnteredBy")
+  seasonChampionUpdates  SeasonChampion[]        @relation("SeasonChampionUpdatedBy")
+
   @@map("users")
 }
 
@@ -126,31 +139,53 @@ model User {
 /// never stored, and the row deliberately holds no national ID and no address:
 /// the format and range rules live in the migration's CHECK constraints.
 model AthleteProfile {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId             String   @unique @map("user_id") @db.Uuid
-  legalFirstName     String   @map("legal_first_name")
-  legalLastName      String   @map("legal_last_name")
-  dateOfBirth        DateTime @map("date_of_birth") @db.Date
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String              @unique @map("user_id") @db.Uuid
+  legalFirstName     String              @map("legal_first_name")
+  legalLastName      String              @map("legal_last_name")
+  dateOfBirth        DateTime            @map("date_of_birth") @db.Date
   gender             Gender
   /// ISO 3166-1 alpha-2, uppercase.
-  nationality        String   @db.VarChar(2)
-  countryOfResidence String   @map("country_of_residence") @db.VarChar(2)
+  nationality        String              @db.VarChar(2)
+  countryOfResidence String              @map("country_of_residence") @db.VarChar(2)
   city               String
-  clubName           String?  @map("club_name")
-  weightKg           Int?     @map("weight_kg")
-  heightCm           Int?     @map("height_cm")
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  reviewStatus       ReviewStatus @default(DRAFT) @map("review_status")
-  submittedAt       DateTime?    @map("submitted_at") @db.Timestamptz(6)
-  reviewedAt        DateTime?    @map("reviewed_at") @db.Timestamptz(6)
-  reviewedById      String?      @map("reviewed_by_id") @db.Uuid
-  rejectionReason   String?      @map("rejection_reason") @db.VarChar(500)
-  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clubName           String?             @map("club_name")
+  weightKg           Int?                @map("weight_kg")
+  heightCm           Int?                @map("height_cm")
+  /// Stage 22: the public resume the athlete keeps up to date. Every one of
+  /// these is optional - a profile that has not filled them reads without them -
+  /// and `wins`/`losses` default to zero rather than to nothing.
+  belt               String?             @db.VarChar(30)
+  weightClass        String?             @map("weight_class") @db.VarChar(20)
+  bio                String?             @db.VarChar(160)
+  /// An Instagram handle, not an address: the page builds the URL from it.
+  instagramHandle    String?             @map("instagram_handle") @db.VarChar(30)
+  wins               Int                 @default(0)
+  losses             Int                 @default(0)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  reviewStatus       ReviewStatus        @default(DRAFT) @map("review_status")
+  submittedAt        DateTime?           @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt         DateTime?           @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById       String?             @map("reviewed_by_id") @db.Uuid
+  rejectionReason    String?             @map("rejection_reason") @db.VarChar(500)
+  /// Stage 21: the national-id number the membership card prints, stored only as
+  /// an AES-256-GCM envelope (see `athlete_profiles_national_id_envelope_check`).
+  /// The digits themselves never reach a column, an index or a log.
+  nationalIdCiphertext  Bytes?    @map("national_id_ciphertext")
+  nationalIdWrappedDek  Bytes?    @map("national_id_wrapped_dek")
+  nationalIdIv          Bytes?    @map("national_id_iv")
+  nationalIdAuthTag     Bytes?    @map("national_id_auth_tag")
+  nationalIdKeyId       String?   @map("national_id_key_id") @db.VarChar(32)
+  nationalIdUpdatedAt   DateTime? @map("national_id_updated_at") @db.Timestamptz(6)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   photos             ProfilePhoto[]
-  followers          AthleteFollow[] @relation("AthleteFollowFollowed")
+  videos             AthleteVideo[]
+  followers          AthleteFollow[]     @relation("AthleteFollowFollowed")
   competitionResults CompetitionResult[]
   ranking            AthleteRanking?
+  membershipCards    MembershipCard[]
+  seasonChampion     SeasonChampion?
 
   @@map("athlete_profiles")
 }
@@ -234,23 +269,23 @@ model PhotoReport {
 /// bytes, never the bytes, a file name or a URL. The format CHECKs and the
 /// withheld DELETE privilege live in the migration.
 model IdentityDocument {
-  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  ownerUserId  String         @map("owner_user_id") @db.Uuid
-  kind         DocumentKind
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerUserId String         @map("owner_user_id") @db.Uuid
+  kind        DocumentKind
   /// Random UUID from createObjectKey(); never a user id, name or extension.
-  objectKey    String         @unique @map("object_key")
-  contentType  String         @map("content_type")
-  sizeBytes    Int            @map("size_bytes")
+  objectKey   String         @unique @map("object_key")
+  contentType String         @map("content_type")
+  sizeBytes   Int            @map("size_bytes")
   /// Hex SHA-256 of the sanitized bytes that were encrypted.
-  sha256       String         @db.Char(64)
-  keyId        String         @map("key_id")
-  wrappedDek   Bytes          @map("wrapped_dek")
-  iv           Bytes
-  authTag      Bytes          @map("auth_tag")
-  status       DocumentStatus @default(ACTIVE)
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  deletedAt    DateTime?      @map("deleted_at") @db.Timestamptz(6)
-  owner        User           @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  sha256      String         @db.Char(64)
+  keyId       String         @map("key_id")
+  wrappedDek  Bytes          @map("wrapped_dek")
+  iv          Bytes
+  authTag     Bytes          @map("auth_tag")
+  status      DocumentStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  owner       User           @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
 
   @@index([ownerUserId, status])
   @@map("identity_document")
@@ -267,6 +302,7 @@ model Device {
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   sessions      Session[]
+
   @@index([userId])
   @@map("devices")
 }
@@ -288,6 +324,7 @@ model Session {
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   device        Device         @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
+
   @@index([userId])
   @@index([deviceId])
   @@index([expiresAt])
@@ -295,15 +332,16 @@ model Session {
 }
 
 model RefreshToken {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sessionId  String    @map("session_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
-  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
   /// Set when the whole chain is revoked (logout, reuse detection, device mismatch).
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
-  session    Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  session   Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
   @@index([sessionId])
   @@index([expiresAt])
   @@map("refresh_tokens")
@@ -352,6 +390,12 @@ enum NotificationKind {
   upload_status
   subscription_status
   failed_login_ip_surge
+  /// A sensitive action another account performed, told to the owners only.
+  owner_sensitive_action
+  /// A support thread was opened: every staff account is told, with no text.
+  support_thread_opened
+  /// Staff answered the caller's support thread.
+  support_reply
 }
 
 /// One in-site inbox row per thing the owner should see. The row names no
@@ -468,15 +512,15 @@ model BillingPlan {
 }
 
 model PendingApproval {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  actionType  String   @map("action_type")
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actionType  String    @map("action_type")
   payload     Json
-  requestedBy String   @map("requested_by") @db.Uuid
-  status      String   @default("PENDING")
-  expiresAt   DateTime @map("expires_at") @db.Timestamptz(6)
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestedBy String    @map("requested_by") @db.Uuid
+  status      String    @default("PENDING")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   executedAt  DateTime? @map("executed_at") @db.Timestamptz(6)
-  approvedBy  String?  @map("approved_by") @db.Uuid
+  approvedBy  String?   @map("approved_by") @db.Uuid
   approvedAt  DateTime? @map("approved_at") @db.Timestamptz(6)
 
   @@index([status, expiresAt])
@@ -534,6 +578,11 @@ model CompetitionResult {
   eventName        String         @map("event_name") @db.VarChar(120)
   eventDate        DateTime       @map("event_date") @db.Date
   points           Int
+  /// Stage 22: what the public resume prints. Both stay optional - a result may
+  /// be recorded before the placement is known - and a null placement simply
+  /// counts towards no medal.
+  placement        Int?
+  weightClass      String?        @map("weight_class") @db.VarChar(20)
   enteredById      String         @map("entered_by_id") @db.Uuid
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -588,41 +637,438 @@ enum CompanyKind {
 /// in prisma/migrations/20261128120000_company_profile/migration.sql, so a
 /// future caller that skips the DTO still cannot store a malformed value.
 model Company {
-  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Lowercase `[a-z0-9-]`, 3-60 characters; immutable after creation.
-  slug                String      @unique @db.VarChar(60)
-  displayName         String      @map("display_name") @db.VarChar(120)
+  slug        String      @unique @db.VarChar(60)
+  displayName String      @map("display_name") @db.VarChar(120)
   /// ISO 3166-1 alpha-2, uppercase.
-  country             String      @db.VarChar(2)
-  kind                CompanyKind
+  country     String      @db.VarChar(2)
+  kind        CompanyKind
   /// Public activity summary. Plain text only.
-  description         String?     @db.VarChar(2000)
+  description String?     @db.VarChar(2000)
   /// https only, no IP literal and no local/private host; bounded at 300.
-  websiteUrl          String?     @map("website_url") @db.VarChar(300)
+  websiteUrl  String?     @map("website_url") @db.VarChar(300)
 
   // Staff-only from here down: never selected by a public read.
-  legalName           String      @map("legal_name") @db.VarChar(200)
-  tradeRegistryNumber String?     @map("trade_registry_number") @db.VarChar(20)
-  mersisNumber        String?     @map("mersis_number") @db.VarChar(16)
-  taxNumber           String?     @map("tax_number") @db.VarChar(20)
-  taxOffice           String?     @map("tax_office") @db.VarChar(120)
-  chamberName         String?     @map("chamber_name") @db.VarChar(200)
-  chamberRegisteredAt DateTime?   @map("chamber_registered_at") @db.Date
+  legalName           String    @map("legal_name") @db.VarChar(200)
+  tradeRegistryNumber String?   @map("trade_registry_number") @db.VarChar(20)
+  mersisNumber        String?   @map("mersis_number") @db.VarChar(16)
+  taxNumber           String?   @map("tax_number") @db.VarChar(20)
+  taxOffice           String?   @map("tax_office") @db.VarChar(120)
+  chamberName         String?   @map("chamber_name") @db.VarChar(200)
+  chamberRegisteredAt DateTime? @map("chamber_registered_at") @db.Date
   /// NACE code as `12.34.56`.
-  naceCode            String?     @map("nace_code") @db.VarChar(8)
-  address             String?     @db.VarChar(500)
-  contactEmail        String?     @map("contact_email") @db.VarChar(254)
+  naceCode            String?   @map("nace_code") @db.VarChar(8)
+  address             String?   @db.VarChar(500)
+  contactEmail        String?   @map("contact_email") @db.VarChar(254)
 
   /// Attribution only, like `AuditLog.actorId`: deliberately no foreign key, so
   /// a staff account change can never cascade into a company row.
-  createdById         String      @map("created_by_id") @db.Uuid
-  updatedById         String      @map("updated_by_id") @db.Uuid
-  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdById String    @map("created_by_id") @db.Uuid
+  updatedById String    @map("updated_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   /// Soft delete: set once, never cleared. NULL means the company is live.
-  deletedAt           DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   /// The staff list is newest first and pages by (createdAt, id).
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("companies")
+}
+
+/// The one global switch that can lock the whole site (Stage 12.4b).
+///
+/// Exactly one row ever exists. `id = 1` is enforced twice: this model takes
+/// only that value, and the migration adds `CHECK (id = 1)` and inserts the row
+/// itself - so the runtime role never has to insert and only ever reads the row
+/// and flips `locked` (SELECT + UPDATE, no INSERT/DELETE/TRUNCATE).
+///
+/// `lockedAt` is when the current state was last set. `updatedAt` is kept by the
+/// client (`@updatedAt`), which is why the seeding INSERT in the migration
+/// supplies it explicitly.
+model SiteState {
+  id        Int       @id
+  locked    Boolean   @default(false)
+  lockedAt  DateTime? @map("locked_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_state")
+}
+
+enum SupportThreadStatus {
+  OPEN
+  CLOSED
+}
+
+/// One support conversation (Stage 16).
+///
+/// The row is written once, when the caller opens the thread, and from then on
+/// only three things may change: the claim, the "last activity" stamp and the
+/// close. The database guards the two that matter - a claim can never move or be
+/// released, and a closed thread can never reopen - in
+/// prisma/migrations/20261205120000_support_chat/migration.sql.
+///
+/// There is deliberately no foreign key to `users` on the claim columns: like
+/// an audit actor, the staff id is attribution only, so a staff account change
+/// never rewrites a conversation. The owner column does cascade, because the
+/// thread is the caller's own data.
+model SupportThread {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ownerUserId     String              @map("owner_user_id") @db.Uuid
+  /// Plain text, 3-120 characters, no control characters.
+  subject         String              @db.VarChar(120)
+  status          SupportThreadStatus @default(OPEN)
+  /// The first staff member who opened the thread. NULL until then, never cleared.
+  claimedByUserId String?             @map("claimed_by_user_id") @db.Uuid
+  claimedAt       DateTime?           @map("claimed_at") @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Bumped on every message; the list and the retention step both order by it.
+  lastMessageAt   DateTime            @map("last_message_at") @db.Timestamptz(6)
+  closedAt        DateTime?           @map("closed_at") @db.Timestamptz(6)
+  closedByUserId  String?             @map("closed_by_user_id") @db.Uuid
+
+  /// A caller pages their own list; staff page one status at a time.
+  @@index([ownerUserId, lastMessageAt(sort: Desc), id(sort: Desc)])
+  @@index([status, lastMessageAt(sort: Desc), id(sort: Desc)])
+  /// The retention step looks for threads whose last activity is older than a year.
+  @@index([lastMessageAt])
+  @@map("support_threads")
+}
+
+/// One message of a support thread. Append-only for the runtime role, which is
+/// granted SELECT and INSERT only: a sent message is never edited or withdrawn.
+model SupportMessage {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  threadId     String   @map("thread_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  /// USER/ATHLETE for the caller, ADMIN/OWNER for staff. A closed set, no text.
+  authorRole   Role     @map("author_role")
+  /// Plain text, 1-4000 characters. Rendered as text, never as markup.
+  body         String   @db.VarChar(4000)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([threadId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("support_messages")
+}
+
+enum SupportAttachmentStatus {
+  ACTIVE
+  DELETED
+}
+
+enum VideoStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  /// Withdrawn from public view by staff, whether it was approved or still pending.
+  REMOVED
+}
+
+/// One video clip on an athlete's page (stage 17).
+///
+/// Two copies exist on purpose:
+///
+/// - the **original** upload, encrypted with the same envelope as an identity
+///   document, kept as evidence and never served to anybody;
+/// - the **public copy** ffmpeg produced (H.264/AAC, faststart, ≤720p) and its
+///   poster frame, both re-encoded from scratch so no metadata survives.
+///
+/// A public copy is only ever handed out through a short-lived signed link, and
+/// only while the row is APPROVED at the moment of the request.
+model AthleteVideo {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  athleteProfileId String      @map("athlete_profile_id") @db.Uuid
+  /// Plain text, escaped on the way in, at most 200 characters.
+  caption          String?     @db.VarChar(1000)
+  status           VideoStatus @default(PENDING)
+  /// Whole seconds, as ffprobe reported them for the original.
+  durationSeconds  Int         @map("duration_seconds")
+  width            Int
+  height           Int
+
+  // The original, encrypted. Opaque object key, never a name or an extension.
+  objectKey   String @unique @map("object_key")
+  contentType String @map("content_type")
+  sizeBytes   Int    @map("size_bytes")
+  sha256      String @db.Char(64)
+  keyId       String @map("key_id")
+  wrappedDek  Bytes  @map("wrapped_dek")
+  iv          Bytes
+  authTag     Bytes  @map("auth_tag")
+
+  // The public crowd: the re-encoded clip and its poster, both unencrypted and
+  // both useless without a signed link. Null until the pipeline finished.
+  publicKey       String? @unique @map("public_key")
+  publicSizeBytes Int?    @map("public_size_bytes")
+  posterKey       String? @unique @map("poster_key")
+
+  viewCount Int @default(0) @map("view_count")
+
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  reviewedById    String?   @map("reviewed_by_id") @db.Uuid
+  /// Written by a rejection; the reviewer has to say why.
+  rejectionReason String?   @map("rejection_reason") @db.VarChar(300)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  profile  AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  likes    VideoLike[]
+  views    VideoView[]
+  comments VideoComment[]
+  reports  VideoReport[]
+
+  @@index([athleteProfileId, status, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("athlete_videos")
+}
+
+/// One like per account and clip. The pair is unique, so a double tap is a no-op.
+model VideoLike {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  videoId   String       @map("video_id") @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  video     AthleteVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, userId])
+  @@index([videoId])
+  @@map("video_likes")
+}
+
+/// One unique view per viewer key and clip.
+///
+/// The key is a server-side HMAC of the visitor: an opaque 64-character hex
+/// value, never an address, never a user id and never anything reversible.
+model VideoView {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  videoId   String       @map("video_id") @db.Uuid
+  viewerKey String       @map("viewer_key") @db.Char(64)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  video     AthleteVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, viewerKey])
+  @@map("video_views")
+}
+
+/// One comment on a clip. Plain text, escaped on the way in; a staff takedown
+/// hides it instead of deleting the evidence.
+model VideoComment {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  videoId      String       @map("video_id") @db.Uuid
+  authorUserId String       @map("author_user_id") @db.Uuid
+  body         String       @db.VarChar(3000)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  hiddenAt     DateTime?    @map("hidden_at") @db.Timestamptz(6)
+  video        AthleteVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  author       User         @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([videoId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("video_comments")
+}
+
+/// A report about a clip, one per account and clip.
+model VideoReport {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  videoId        String            @map("video_id") @db.Uuid
+  reporterUserId String            @map("reporter_user_id") @db.Uuid
+  reason         PhotoReportReason
+  note           String?           @db.VarChar(200)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  video          AthleteVideo      @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  reporter       User              @relation(fields: [reporterUserId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, reporterUserId])
+  @@index([videoId])
+  @@map("video_reports")
+}
+
+/// The version of the content rules one account accepted, and when (stage 17).
+///
+/// The rules live in code (`CONTENT_RULES_VERSION`) and in the message catalogs,
+/// so a new version is a reviewed change: bumping the number makes every account
+/// read them again before its next upload.
+model ContentRulesAcceptance {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @unique @map("user_id") @db.Uuid
+  version       Int
+  acceptedAt    DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  /// The version the account asked not to see again ("don't show this again").
+  /// A newer version never matches, so the dialog comes back by itself.
+  hiddenVersion Int?     @map("hidden_version")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("content_rules_acceptances")
+}
+
+/// One file attached to a support message, stored exactly like an identity
+/// document: an opaque object key, the AES-256-GCM envelope and the digest of
+/// the bytes the ingest pipeline approved. No file name, no URL, no plaintext.
+///
+/// Only the two formats the sanitizing pipeline can prove safe are accepted, so
+/// a video, an executable, a script, an HTML page or an SVG has no way in. The
+/// bytes are served only through a short-lived signed link that this API mints.
+model SupportAttachment {
+  id               String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  threadId         String                  @map("thread_id") @db.Uuid
+  messageId        String                  @map("message_id") @db.Uuid
+  uploadedByUserId String                  @map("uploaded_by_user_id") @db.Uuid
+  objectKey        String                  @unique @map("object_key")
+  contentType      String                  @map("content_type")
+  sizeBytes        Int                     @map("size_bytes")
+  sha256           String                  @db.Char(64)
+  keyId            String                  @map("key_id")
+  wrappedDek       Bytes                   @map("wrapped_dek")
+  iv               Bytes
+  authTag          Bytes                   @map("auth_tag")
+  status           SupportAttachmentStatus @default(ACTIVE)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt        DateTime?               @map("deleted_at") @db.Timestamptz(6)
+
+  @@index([threadId, createdAt])
+  @@index([messageId])
+  @@map("support_attachments")
+}
+
+/// The one live broadcast of the site (Stage 19). A singleton row, exactly like
+/// `SiteState`: the runtime role reads it and updates it, and never inserts one.
+///
+/// `videoId` is the eleven character YouTube video id of the broadcast. The panel
+/// sends whatever the admin pasted (a watch link, a youtu.be link or the bare id)
+/// and the API stores only the id, so no host, no query string and no markup ever
+/// reaches the page.
+model LiveStream {
+  id        Int      @id
+  enabled   Boolean  @default(false)
+  videoId   String?  @map("video_id") @db.VarChar(11)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("live_stream")
+}
+
+enum CompetitionPeriodStatus {
+  OPEN
+  CLOSED
+}
+
+enum MembershipCardStatus {
+  ACTIVE
+  REVOKED
+}
+
+/// The competition a membership card is valid for (Stage 21).
+///
+/// A card is valid while its row is ACTIVE *and* the period is OPEN *and* today
+/// is inside [startsOn, endsOn]; closing the period therefore invalidates every
+/// card issued for it in one statement. At most one period may be OPEN, which
+/// Prisma cannot express - the partial unique index
+/// `competition_periods_single_open_key` lives in
+/// prisma/migrations/20261206180000_membership_card/migration.sql.
+model CompetitionPeriod {
+  id          String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String                  @db.VarChar(120)
+  startsOn    DateTime                @map("starts_on") @db.Date
+  endsOn      DateTime                @map("ends_on") @db.Date
+  status      CompetitionPeriodStatus @default(OPEN)
+  createdById String                  @map("created_by_id") @db.Uuid
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set exactly once, when the period is closed; the CHECK keeps both halves.
+  closedAt    DateTime?               @map("closed_at") @db.Timestamptz(6)
+  closedById  String?                 @map("closed_by_id") @db.Uuid
+  cards       MembershipCard[]
+
+  @@index([startsOn(sort: Desc)])
+  @@map("competition_periods")
+}
+
+/// One issued card: a serial, an unguessable verification code and the period it
+/// belongs to. `serial` comes from `membership_card_serial_seq` (raw SQL, because
+/// Prisma has no sequence default) and is written once; a revocation stamps the
+/// row and nothing is ever deleted.
+model MembershipCard {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  athleteProfileId    String               @map("athlete_profile_id") @db.Uuid
+  competitionPeriodId String               @map("competition_period_id") @db.Uuid
+  /// `KFA-<yy>-<sequence>`, printed on the card and used as its public name.
+  serial              String               @unique @db.VarChar(24)
+  /// Crockford base32 `XXXX-XXXX-XXXX`: what the QR carries and the only key the
+  /// public verification page accepts. Public by design - it reveals nothing the
+  /// verification page does not already show.
+  code                String               @unique @db.VarChar(24)
+  status              MembershipCardStatus @default(ACTIVE)
+  issuedAt            DateTime             @default(now()) @map("issued_at") @db.Timestamptz(6)
+  revokedAt           DateTime?            @map("revoked_at") @db.Timestamptz(6)
+  revokedById         String?              @map("revoked_by_id") @db.Uuid
+  revokedReason       String?              @map("revoked_reason") @db.VarChar(300)
+  athleteProfile      AthleteProfile       @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  competitionPeriod   CompetitionPeriod    @relation(fields: [competitionPeriodId], references: [id])
+
+  /// One card per athlete per period: a new competition is a new row.
+  @@unique([athleteProfileId, competitionPeriodId])
+  @@index([competitionPeriodId, status])
+  @@map("membership_cards")
+}
+
+/// One slide of the home page hero (stage 22).
+///
+/// The admin panel writes these rows; the public home page reads the enabled
+/// ones in `position` order and shows them as a carousel. `ctaHref` is a site
+/// path (never an external address), so the button a slide carries can only lead
+/// somewhere inside the site. `countdownAt` is the moment the slide counts down
+/// to - the start of a competition, for instance - and `null` hides the timer.
+model HeroSlide {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  position    Int             @default(0)
+  title       String          @db.VarChar(120)
+  subtitle    String?         @db.VarChar(160)
+  ctaLabel    String?         @map("cta_label") @db.VarChar(60)
+  ctaHref     String?         @map("cta_href") @db.VarChar(300)
+  countdownAt DateTime?       @map("countdown_at") @db.Timestamptz(6)
+  enabled     Boolean         @default(true)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdById String          @map("created_by_id") @db.Uuid
+  image       HeroSlideImage?
+
+  @@index([position])
+  @@map("hero_slides")
+}
+
+/// The picture of one slide.
+///
+/// Kept in its own table so listing slides - which the panel does on every open
+/// and the home page on every render - never reads a megabyte of image bytes.
+/// The bytes are the picture exactly as the admin uploaded it: a hero image is
+/// public by design, so unlike an identity document it carries no envelope.
+model HeroSlideImage {
+  slideId     String    @id @map("slide_id") @db.Uuid
+  bytes       Bytes
+  contentType String    @map("content_type") @db.VarChar(32)
+  sizeBytes   Int       @map("size_bytes")
+  sha256      String    @db.Char(64)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  slide       HeroSlide @relation(fields: [slideId], references: [id], onDelete: Cascade)
+
+  @@map("hero_slide_images")
+}
+
+/// The athlete the home page holds up as the season's champion (stage 23).
+///
+/// Exactly one row exists: `slot` is the primary key and the migration pins it to
+/// 1, so the panel replaces the champion when the season turns instead of piling
+/// rows up. The row names the profile the card opens, the championship title it
+/// prints and whether the section shows at all - `enabled` hides the card without
+/// forgetting the choice.
+model SeasonChampion {
+  slot             Int            @id @default(1)
+  athleteProfileId String         @unique @map("athlete_profile_id") @db.Uuid
+  headline         String         @db.VarChar(120)
+  enabled          Boolean        @default(true)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedById      String         @map("updated_by_id") @db.Uuid
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+  updatedBy        User           @relation("SeasonChampionUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@map("season_champions")
 }

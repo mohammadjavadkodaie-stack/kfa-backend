@@ -4,6 +4,7 @@ import {
   createBreakGlassPrisma,
   createTestPrisma,
   describeWithBreakGlass,
+  withoutRowGuards,
 } from './helpers/database';
 
 /**
@@ -100,11 +101,15 @@ describeWithBreakGlass('owner protection (PostgreSQL)', () => {
       return;
     }
 
-    await asOperator(async (tx) => {
-      for (const id of ids) {
-        await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
-      }
-    });
+    // The owner triggers refuse a delete for every role, so the fixture's own
+    // cleanup lifts them for this one statement and puts them back.
+    await asOperator((tx) =>
+      withoutRowGuards(tx as unknown as PrismaClient, ['users'], async () => {
+        for (const id of ids) {
+          await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
+        }
+      }),
+    );
   }
 
   beforeAll(async () => {
@@ -257,38 +262,51 @@ describeWithBreakGlass('owner protection (PostgreSQL)', () => {
     await expect(runtime.user.findUnique({ where: { id: member.id } })).resolves.toBeNull();
   });
 
-  it('lets the break-glass path change and create an owner', async () => {
-    const [inserted] = await asOperator(async (tx) => {
-      await tx.$executeRawUnsafe(
-        `UPDATE users SET role = 'ADMIN', status = 'BLOCKED' WHERE id = $1::uuid`,
-        owner.id,
-      );
+  it('lets the break-glass path edit an owner and fill the empty seat, never a third (stage 15)', async () => {
+    const nextPhone = phone();
 
-      return tx.$queryRawUnsafe<UserRow[]>(
-        `INSERT INTO users (phone, username, role)
-         VALUES ($1, $2, 'OWNER')
-         RETURNING id::text AS id, phone, username, role::text AS role, status::text AS status`,
-        phone(),
-        username('own'),
-      );
-    });
+    // An ordinary column of the owner row is still the operator's to change.
+    await asOperator((tx) =>
+      tx.$executeRawUnsafe(`UPDATE users SET phone = $1 WHERE id = $2::uuid`, nextPhone, owner.id),
+    );
 
-    if (inserted === undefined) {
-      throw new Error('the break-glass insert returned no row');
-    }
-
-    seeded.push(inserted.id);
-
-    await expect(readOwner()).resolves.toMatchObject({ role: 'ADMIN', status: 'BLOCKED' });
-    await expect(
-      appQuery<{ role: string }[]>(
-        `SELECT role::text AS role FROM users WHERE id = $1::uuid`,
-        inserted.id,
-      ),
-    ).resolves.toEqual([{ role: 'OWNER' }]);
+    await expect(readOwner()).resolves.toMatchObject({ phone: nextPhone, role: 'OWNER' });
     await expect(
       countRows(`SELECT count(*)::int AS rows FROM users WHERE role = 'OWNER'`),
     ).resolves.toBe(1);
+
+    // The one seat still free is the emergency one, and the operator may fill it.
+    const [second] = await asOperator((tx) =>
+      tx.$queryRawUnsafe<UserRow[]>(
+        `INSERT INTO users (phone, username, role, is_emergency_owner)
+         VALUES ($1, $2, 'OWNER', true)
+         RETURNING id::text AS id, phone, username, role::text AS role, status::text AS status`,
+        phone(),
+        username('emg'),
+      ),
+    );
+
+    if (second === undefined) {
+      throw new Error('the break-glass insert returned no row');
+    }
+
+    seeded.push(second.id);
+
+    await expect(
+      countRows(`SELECT count(*)::int AS rows FROM users WHERE role = 'OWNER'`),
+    ).resolves.toBe(2);
+
+    // A third owner has no seat, not even through the break-glass path.
+    await expect(
+      asOperator((tx) =>
+        tx.$queryRawUnsafe(
+          `INSERT INTO users (phone, username, role)
+           VALUES ($1, $2, 'OWNER')`,
+          phone(),
+          username('third'),
+        ),
+      ),
+    ).rejects.toThrow(/already exists/u);
   });
 
   it('keeps the same connection usable after a refusal', async () => {

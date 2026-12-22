@@ -95,6 +95,11 @@ const SENSITIVE_CONFIG_PATHS = [
   'PAYPAL_API_KEY',
   'PAYPAL_API_SECRET',
   'PAYPAL_CLIENT_SECRET',
+  // Emergency owner login (Stage 12.4a): the digests are not secrets, but a log
+  // line with them is a step towards one, and the signing secret certainly is.
+  'EMERGENCY_CODE_A_SHA256',
+  'EMERGENCY_CODE_B_SHA256',
+  'EMERGENCY_TOKEN_SECRET',
 ] as const;
 
 export function buildRedactPaths(): string[] {

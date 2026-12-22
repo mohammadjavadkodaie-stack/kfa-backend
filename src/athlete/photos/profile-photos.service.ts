@@ -38,6 +38,7 @@ import type { IngestedDocument } from '../../documents/ingest/document-ingest.se
 import { DocumentIngestService } from '../../documents/ingest/document-ingest.service';
 import { DocumentIngestError } from '../../documents/ingest/ingest.errors';
 import type { ClaimedType, ImageType } from '../../documents/ingest/image-type';
+import { MAX_PROFILE_PHOTO_BYTES } from './profile-photo.dto';
 import {
   PROFILE_PHOTO_REPOSITORY,
   type PhotoContentType,
@@ -136,11 +137,16 @@ export class ProfilePhotosService {
 
     if (held >= MAX_PROFILE_PHOTOS) throw new DocumentIngestError();
 
-    // 2. Size, format, metadata stripping and the scan, in that order.
-    const ingested = await this.ingest.process({
-      bytes: request.bytes,
-      claimedMime: request.claimedMime,
-    });
+    // 2. Size, format, metadata stripping and the scan, in that order. A photo
+    //    may be a full-resolution frame, so it uses the 50 MiB window rather than
+    //    the document pipeline's 10 MiB one.
+    const ingested = await this.ingest.process(
+      {
+        bytes: request.bytes,
+        claimedMime: request.claimedMime,
+      },
+      { maxBytes: MAX_PROFILE_PHOTO_BYTES },
+    );
 
     // 3. A key that says nothing about the owner or the file, and the AAD that
     //    binds the ciphertext to exactly this key.

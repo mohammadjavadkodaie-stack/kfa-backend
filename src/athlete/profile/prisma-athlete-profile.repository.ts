@@ -20,8 +20,16 @@ const RECORD_FIELDS = {
   countryOfResidence: true,
   city: true,
   clubName: true,
+  coachName: true,
+  coachPhone: true,
   weightKg: true,
   heightCm: true,
+  belt: true,
+  weightClass: true,
+  bio: true,
+  instagramHandle: true,
+  wins: true,
+  losses: true,
   createdAt: true,
   updatedAt: true,
   reviewStatus: true,
@@ -49,14 +57,28 @@ function toColumns(data: AthleteProfileInput) {
     countryOfResidence: data.countryOfResidence,
     city: data.city,
     clubName: data.clubName ?? null,
+    coachName: data.coachName ?? null,
+    coachPhone: data.coachPhone ?? null,
     weightKg: data.weightKg ?? null,
     heightCm: data.heightCm ?? null,
+    belt: data.belt ?? null,
+    weightClass: data.weightClass ?? null,
+    bio: data.bio ?? null,
+    instagramHandle: data.instagramHandle ?? null,
+    wins: data.wins ?? 0,
+    losses: data.losses ?? 0,
   };
 }
 
 function toRecord(row: ProfileRow): AthleteProfileRecord {
   // Stored at midnight UTC, so the first ten characters are exactly the day.
-  return { ...row, dateOfBirth: row.dateOfBirth.toISOString().slice(0, 10) };
+  return {
+    ...row,
+    dateOfBirth: row.dateOfBirth.toISOString().slice(0, 10),
+    // The column is a plain VARCHAR; the vocabulary is enforced by the CHECK
+    // constraint and the DTO, so this narrowing is the type of the same fact.
+    weightClass: row.weightClass as AthleteProfileRecord['weightClass'],
+  };
 }
 
 @Injectable()

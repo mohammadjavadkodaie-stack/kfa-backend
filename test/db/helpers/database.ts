@@ -57,3 +57,32 @@ export function createTestAuditService(prisma: PrismaClient): AuditService {
     } as Env,
   );
 }
+
+/**
+ * Runs a cleanup that has to remove a row the schema protects.
+ *
+ * The owner seat trigger refuses to delete an owner row for every role, and the
+ * billing trigger refuses to delete financial history. A suite that seeds such a
+ * row still has to remove its own fixture, so it lifts the table's user triggers
+ * for the length of one statement - the same thing
+ * `owner-seats.e2e-spec.ts` does - and puts them back in a `finally`, so a
+ * failing assertion can never leave the protection off. It runs on the
+ * break-glass connection, which owns the table.
+ */
+export async function withoutRowGuards<T>(
+  client: PrismaClient,
+  tables: readonly string[],
+  work: () => Promise<T>,
+): Promise<T> {
+  for (const table of tables) {
+    await client.$executeRawUnsafe(`ALTER TABLE "${table}" DISABLE TRIGGER USER`);
+  }
+
+  try {
+    return await work();
+  } finally {
+    for (const table of tables) {
+      await client.$executeRawUnsafe(`ALTER TABLE "${table}" ENABLE TRIGGER USER`);
+    }
+  }
+}

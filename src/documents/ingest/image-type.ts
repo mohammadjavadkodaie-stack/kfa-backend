@@ -45,8 +45,13 @@ function startsWith(bytes: Buffer, prefix: Buffer): boolean {
  * everything else: an oversized upload is refused before it is parsed, hashed
  * or stored, and an empty one is refused before anything tries to read a header.
  */
-export function assertUploadSize(bytes: Buffer): void {
-  if (bytes.length < MIN_UPLOAD_BYTES || bytes.length > MAX_UPLOAD_BYTES) {
+export function assertUploadSize(bytes: Buffer, maxBytes: number = MAX_UPLOAD_BYTES): void {
+  const ceiling =
+    Number.isFinite(maxBytes) && maxBytes > 0
+      ? Math.min(maxBytes, 50 * 1024 * 1024)
+      : MAX_UPLOAD_BYTES;
+
+  if (bytes.length < MIN_UPLOAD_BYTES || bytes.length > ceiling) {
     throw new DocumentIngestError();
   }
 }

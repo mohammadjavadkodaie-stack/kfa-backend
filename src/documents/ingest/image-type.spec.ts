@@ -141,6 +141,23 @@ describe('assertUploadSize', () => {
     expect(() => assertUploadSize(Buffer.alloc(MAX_UPLOAD_BYTES + 1))).toThrow(DocumentIngestError);
   });
 
+  it('accepts a bigger ceiling for a caller that allows one, and caps it at 50 MiB', () => {
+    // Buffer-only view of a size: the test never allocates 50 MiB.
+    const sized = (length: number): Buffer => ({ length }) as unknown as Buffer;
+
+    expect(() => assertUploadSize(sized(12 * 1024 * 1024))).toThrow(DocumentIngestError);
+    expect(() => assertUploadSize(sized(12 * 1024 * 1024), 50 * 1024 * 1024)).not.toThrow();
+    expect(() => assertUploadSize(sized(50 * 1024 * 1024 + 1), 50 * 1024 * 1024)).toThrow(
+      DocumentIngestError,
+    );
+    // A caller cannot lift the ceiling past 50 MiB.
+    expect(() => assertUploadSize(sized(50 * 1024 * 1024 + 1), 200 * 1024 * 1024)).toThrow(
+      DocumentIngestError,
+    );
+    // A nonsense ceiling falls back to the documented one.
+    expect(() => assertUploadSize(sized(MAX_UPLOAD_BYTES + 1), -1)).toThrow(DocumentIngestError);
+  });
+
   it('decides on the length alone, so it can run before any parsing', () => {
     // A real image padded past the cap and a buffer that is not an image at all
     // are treated the same: the gate never looks at a single content byte.

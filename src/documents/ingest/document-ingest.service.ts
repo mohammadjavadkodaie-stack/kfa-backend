@@ -25,6 +25,7 @@ import {
   type ClaimedType,
   type ImageType,
 } from './image-type';
+import { MAX_UPLOAD_BYTES } from './ingest.constants';
 import { sanitizeImage } from './image-sanitizer';
 import { DocumentIngestError } from './ingest.errors';
 import type { VirusScanner } from './virus-scanner';
@@ -41,6 +42,11 @@ export interface IngestedDocument {
   readonly type: ImageType;
   /** Hex SHA-256 of `bytes` - the sanitized output, not the upload. */
   readonly sha256: string;
+}
+
+/** Per-call overrides; only the ceiling may grow, and never past 50 MiB. */
+export interface IngestLimits {
+  readonly maxBytes?: number;
 }
 
 export class DocumentIngestService {
@@ -68,12 +74,12 @@ export class DocumentIngestService {
   }
 
   /** Runs the pipeline; every failure is a `DocumentIngestError`. */
-  async process(request: IngestRequest): Promise<IngestedDocument> {
+  async process(request: IngestRequest, limits: IngestLimits = {}): Promise<IngestedDocument> {
     const { bytes, claimedExtension, claimedMime } = request;
 
     // 1. Size first: an oversized or empty upload is refused before anything
     //    tries to read a header.
-    assertUploadSize(bytes);
+    assertUploadSize(bytes, limits.maxBytes ?? MAX_UPLOAD_BYTES);
 
     // 2 and 3. The bytes decide the format; the claims only have to agree.
     const type = detectImageType(bytes);
@@ -104,5 +110,25 @@ export class DocumentIngestService {
     if (this.scanner === null) throw new DocumentIngestError();
 
     return this.scanner;
+  }
+
+  /**
+   * The scan-only path for a file no sanitizer can rewrite.
+   *
+   * A PDF, a ZIP container or a text file is kept exactly as it arrived, so the
+   * scan is the only gate in front of it - and with no scanner configured the
+   * file is refused, the same rule as everywhere else. The digest identifies the
+   * stored bytes, and the caller records the type it detected itself.
+   */
+  async scanOnly(bytes: Buffer): Promise<{ bytes: Buffer; sha256: string }> {
+    if (bytes.length === 0 || bytes.length > MAX_UPLOAD_BYTES) {
+      throw new DocumentIngestError();
+    }
+
+    const scanner = this.requireScanner();
+
+    await scanner.scan(bytes);
+
+    return { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
   }
 }

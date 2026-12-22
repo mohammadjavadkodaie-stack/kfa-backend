@@ -4,6 +4,7 @@ import {
   createBreakGlassPrisma,
   createTestPrisma,
   describeWithBreakGlass,
+  withoutRowGuards,
 } from './helpers/database';
 
 /**
@@ -104,11 +105,15 @@ describeWithBreakGlass('single owner index (PostgreSQL)', () => {
       return;
     }
 
-    await asOperator(async (tx) => {
-      for (const id of ids) {
-        await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
-      }
-    });
+    // The owner triggers refuse a delete for every role, so the fixture's own
+    // cleanup lifts them for this one statement and puts them back.
+    await asOperator((tx) =>
+      withoutRowGuards(tx as unknown as PrismaClient, ['users'], async () => {
+        for (const id of ids) {
+          await tx.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, id);
+        }
+      }),
+    );
   }
 
   beforeAll(async () => {
@@ -222,15 +227,22 @@ describeWithBreakGlass('single owner index (PostgreSQL)', () => {
     await expect(countOwners()).resolves.toBe(1);
   });
 
-  it('transfers ownership inside one transaction', async () => {
-    // The ownership-transfer path: demote first, then promote, one transaction.
-    await asOperator(async (tx) => {
-      await tx.$executeRawUnsafe(`UPDATE users SET role = 'ADMIN' WHERE id = $1::uuid`, owner.id);
-      await tx.$executeRawUnsafe(`UPDATE users SET role = 'OWNER' WHERE id = $1::uuid`, member.id);
-    });
+  it('refuses an ownership transfer: a seat is permanent (stage 15)', async () => {
+    // The old "demote first, then promote in one transaction" path is gone: the
+    // owner-seat trigger refuses the demotion, so the second statement is never
+    // reached and the transfer cannot happen at all.
+    await expect(
+      asOperator(async (tx) => {
+        await tx.$executeRawUnsafe(`UPDATE users SET role = 'ADMIN' WHERE id = $1::uuid`, owner.id);
+        await tx.$executeRawUnsafe(
+          `UPDATE users SET role = 'OWNER' WHERE id = $1::uuid`,
+          member.id,
+        );
+      }),
+    ).rejects.toThrow(/owner account cannot be demoted/u);
 
-    await expect(readRole(owner.id)).resolves.toBe('ADMIN');
-    await expect(readRole(member.id)).resolves.toBe('OWNER');
+    await expect(readRole(owner.id)).resolves.toBe('OWNER');
+    await expect(readRole(member.id)).resolves.toBe('USER');
     await expect(countOwners()).resolves.toBe(1);
   });
 

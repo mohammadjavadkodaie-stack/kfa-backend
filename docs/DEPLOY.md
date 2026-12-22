@@ -49,6 +49,7 @@ What the command guarantees:
 - The role change goes through the application's compare-and-set repository path (no raw SQL) and appends one audit row: action `owner.bootstrapped`, actor `system:bootstrap-cli`, masked email, previous and new role.
 - The database trigger only lets a role other than the runtime role create the OWNER, so the command connects with `MIGRATION_DATABASE_URL`, which the backend container already receives. Without that URL it falls back to the runtime URL and fails closed.
 - The promoted account still enrolls its own TOTP second factor at first staff sign-in; the CLI never bypasses the staff gate.
+- Emergency owner login (stage 12.4, optional): with `EMERGENCY_CODE_A_SHA256`, `EMERGENCY_CODE_B_SHA256` and `EMERGENCY_TOKEN_SECRET` all set (generate once with `pnpm emergency:gen` and keep the two codes on paper), the owner signs in by typing code A into the email field and code B into the password field; the answer is a 15-minute token that opens `/emergency/*` only and creates no session. With none of the three names set the feature is off and nothing is required.
 
 ## Updates and rollback
 

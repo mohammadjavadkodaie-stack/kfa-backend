@@ -13,7 +13,12 @@ export type EmailNoticeKind =
   | 'new_device_login'
   | 'admin_granted'
   | 'failed_login_ip_surge'
-  | 'backup_failed';
+  | 'backup_failed'
+  /**
+   * A sensitive action another account performed. Owners only: the notice names
+   * the action class, never the account it touched.
+   */
+  | 'owner_sensitive_action';
 
 /** The outcome of a membership review, as the athlete sees it. */
 export type ReviewResultStatus = 'APPROVED' | 'REJECTED';

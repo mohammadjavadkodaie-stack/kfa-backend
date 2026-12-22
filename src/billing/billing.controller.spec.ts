@@ -84,6 +84,7 @@ function build() {
     audit as unknown as AuditService,
     { warn: (): void => undefined } as unknown as PinoLogger,
     prisma as unknown as PrismaService,
+    { alert: async (): Promise<void> => undefined },
   );
   const controller = new BillingController(service, {} as RateLimitService);
 

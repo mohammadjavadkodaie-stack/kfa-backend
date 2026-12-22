@@ -15,6 +15,15 @@ import { z } from 'zod';
 export const MAX_PHOTO_CAPTION_LENGTH = 200;
 
 /**
+ * Largest profile photo accepted (50 MiB), the same cap as a video clip.
+ *
+ * The document pipeline keeps its own 10 MiB window for identity documents and
+ * support attachments; a photo is the one image that may be a full-resolution
+ * frame, so the upload route and the ingest call share this bigger number.
+ */
+export const MAX_PROFILE_PHOTO_BYTES = 50 * 1024 * 1024;
+
+/**
  * Worst case after escaping: every character becomes a six-character entity,
  * which is exactly what the `varchar(1000)` column holds.
  */

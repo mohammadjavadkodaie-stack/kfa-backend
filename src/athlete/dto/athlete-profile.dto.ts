@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
   Max,
   Min,
   registerDecorator,
@@ -21,7 +22,12 @@ import {
   SYSTEM_CLOCK,
   type Clock,
 } from '../profile/athlete-age';
-import type { AthleteProfileInput, Gender } from '../profile/athlete-profile.repository';
+import {
+  WEIGHT_CLASSES,
+  type AthleteProfileInput,
+  type Gender,
+  type WeightClass,
+} from '../profile/athlete-profile.repository';
 
 /** Typed against the column enum, so the two cannot drift apart. */
 const GENDERS: readonly Gender[] = ['FEMALE', 'MALE', 'OTHER', 'UNDISCLOSED'];
@@ -107,6 +113,25 @@ export class AthleteProfileDto {
   @Length(1, 120)
   clubName?: string | null;
 
+  /**
+   * Stage 20: the teacher who vouches for a member under 18, and how to reach
+   * them. Both are optional here because an adult never sends them; the
+   * submission rule is what makes them required below the adult age.
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(2, 120)
+  coachName?: string | null;
+
+  /** Digits, spaces, dashes, parentheses and one leading plus - nothing else. */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(7, 32)
+  @Matches(/^\+?[0-9 ()-]{7,32}$/u)
+  coachPhone?: string | null;
+
   @IsOptional()
   @IsInt()
   @Min(20)
@@ -118,6 +143,46 @@ export class AthleteProfileDto {
   @Min(100)
   @Max(250)
   heightCm?: number | null;
+
+  /**
+   * Stage 22: the public resume. Every field is optional, so an account that
+   * edits only its name keeps the facts it already filled - the client sends the
+   * whole profile, and an omitted key is stored as "not given".
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(1, 30)
+  belt?: string | null;
+
+  @IsOptional()
+  @IsIn(WEIGHT_CLASSES)
+  weightClass?: WeightClass | null;
+
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Length(1, 160)
+  bio?: string | null;
+
+  /** Letters, digits, dots and underscores; no leading, trailing or doubled dot. */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @Matches(/^(?!\.)(?!.*\.\.)[A-Za-z0-9._]{1,30}(?<!\.)$/u)
+  instagramHandle?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9_999)
+  wins?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(9_999)
+  losses?: number;
 }
 
 /** Written out instead of spread, so a stray key can never reach storage. */
@@ -131,7 +196,15 @@ export function toProfileInput(dto: AthleteProfileDto): AthleteProfileInput {
     countryOfResidence: dto.countryOfResidence,
     city: dto.city,
     clubName: dto.clubName ?? null,
+    coachName: dto.coachName ?? null,
+    coachPhone: dto.coachPhone ?? null,
     weightKg: dto.weightKg ?? null,
     heightCm: dto.heightCm ?? null,
+    belt: dto.belt ?? null,
+    weightClass: dto.weightClass ?? null,
+    bio: dto.bio ?? null,
+    instagramHandle: dto.instagramHandle ?? null,
+    wins: dto.wins ?? 0,
+    losses: dto.losses ?? 0,
   };
 }

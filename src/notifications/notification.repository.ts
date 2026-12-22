@@ -12,7 +12,12 @@ export type NotificationKind =
   | 'profile_rejected'
   | 'upload_status'
   | 'subscription_status'
-  | 'failed_login_ip_surge';
+  | 'failed_login_ip_surge'
+  | 'owner_sensitive_action'
+  /** A support thread was opened: every staff account is told, with no text. */
+  | 'support_thread_opened'
+  /** Staff answered the caller's support thread. */
+  | 'support_reply';
 
 /** Enum values only; the key set is closed per kind and there is no free text. */
 export type NotificationParams = Readonly<Record<string, unknown>>;

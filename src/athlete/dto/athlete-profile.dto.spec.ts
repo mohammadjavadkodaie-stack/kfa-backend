@@ -125,3 +125,37 @@ describe('AthleteProfileDto', () => {
     await rejected(valid({ heightCm: 168.5 }));
   });
 });
+
+describe('AthleteProfileDto teacher details (stage 20)', () => {
+  it('accepts a teacher name and a phone in the shapes people type', async () => {
+    const dto = await accepted(valid({ coachName: 'Coach Ali', coachPhone: '+90 555 111 22 33' }));
+
+    expect(dto.coachName).toBe('Coach Ali');
+    expect(dto.coachPhone).toBe('+90 555 111 22 33');
+  });
+
+  it('keeps both optional, because an adult never sends them', async () => {
+    const dto = await accepted(valid());
+
+    expect(dto.coachName).toBeUndefined();
+    expect(dto.coachPhone).toBeUndefined();
+  });
+
+  it('trims the teacher name before the length rule runs', async () => {
+    const dto = await accepted(valid({ coachName: '   Coach Ali   ' }));
+
+    expect(dto.coachName).toBe('Coach Ali');
+  });
+
+  it('refuses a phone carrying anything but digits and separators', async () => {
+    await rejected(valid({ coachPhone: 'call me' }));
+    await rejected(valid({ coachPhone: '+90<script>' }));
+    await rejected(valid({ coachPhone: '12345' }));
+    await rejected(valid({ coachPhone: '1'.repeat(33) }));
+  });
+
+  it('refuses a teacher name that is too short or too long', async () => {
+    await rejected(valid({ coachName: 'A' }));
+    await rejected(valid({ coachName: 'a'.repeat(121) }));
+  });
+});

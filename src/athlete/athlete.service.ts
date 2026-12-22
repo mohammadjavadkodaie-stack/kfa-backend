@@ -24,6 +24,7 @@ import {
   type AthleteProfileRepository,
   type Gender,
   type ReviewStatus,
+  type WeightClass,
 } from './profile/athlete-profile.repository';
 import { AthleteProfileDto } from './dto/athlete-profile.dto';
 
@@ -48,8 +49,16 @@ const EDITABLE_FIELDS = [
   'countryOfResidence',
   'city',
   'clubName',
+  'coachName',
+  'coachPhone',
   'weightKg',
   'heightCm',
+  'belt',
+  'weightClass',
+  'bio',
+  'instagramHandle',
+  'wins',
+  'losses',
 ] as const;
 
 /** What the API returns: the profile plus the derived flag, and nothing internal. */
@@ -62,8 +71,18 @@ export interface AthleteProfileView {
   readonly countryOfResidence: string;
   readonly city: string;
   readonly clubName: string | null;
+  /// The teacher a minor named, so the wizard can open on what was saved.
+  readonly coachName: string | null;
+  readonly coachPhone: string | null;
   readonly weightKg: number | null;
   readonly heightCm: number | null;
+  /** Stage 22: the public resume facts the athlete keeps up to date. */
+  readonly belt: string | null;
+  readonly weightClass: WeightClass | null;
+  readonly bio: string | null;
+  readonly instagramHandle: string | null;
+  readonly wins: number;
+  readonly losses: number;
   readonly isMinor: boolean;
   readonly updatedAt: string;
   readonly reviewStatus: ReviewStatus;
@@ -79,6 +98,10 @@ export interface AthleteProfileView {
 
 /** `undefined` from the input layer would otherwise read as "changed" against NULL. */
 function valueOf(input: Partial<AthleteProfileInput>, field: (typeof EDITABLE_FIELDS)[number]) {
+  // The two counters are stored as zero, so "not sent" compares as zero too and
+  // a profile that never mentioned a fight record is not logged as changed.
+  if ((field === 'wins' || field === 'losses') && input[field] === undefined) return 0;
+
   return input[field] ?? null;
 }
 
@@ -197,6 +220,26 @@ export class AthleteService {
     });
     if (documents === 0) throw new ConflictException({ code: PROFILE_NOT_READY_CODE });
 
+    // Stage 20: below the adult age the teacher's letter and the teacher's
+    // contact details are part of the application, not an option. The rule is
+    // applied here, on the server, so a hand-made request cannot skip it, and it
+    // is only applied at submission - a draft of a minor may be saved without
+    // the letter, so nothing typed so far is lost.
+    if (isMinor(input.dateOfBirth, this.clock())) {
+      const coachName = input.coachName?.trim() ?? '';
+      const coachPhone = input.coachPhone?.trim() ?? '';
+
+      if (coachName === '' || coachPhone === '') {
+        throw new ConflictException({ code: PROFILE_NOT_READY_CODE });
+      }
+
+      const letters = await this.prisma.identityDocument.count({
+        where: { ownerUserId: actor.id, kind: 'COACH_LETTER', status: 'ACTIVE' },
+      });
+
+      if (letters === 0) throw new ConflictException({ code: PROFILE_NOT_READY_CODE });
+    }
+
     const submittedAt = new Date();
     const changed = await this.prisma.$transaction(async (tx) => {
       const count = await this.profiles.submitForReview(actor.id, submittedAt, tx);
@@ -272,8 +315,16 @@ export class AthleteService {
       countryOfResidence: record.countryOfResidence,
       city: record.city,
       clubName: record.clubName,
+      coachName: record.coachName,
+      coachPhone: record.coachPhone,
       weightKg: record.weightKg,
       heightCm: record.heightCm,
+      belt: record.belt,
+      weightClass: record.weightClass,
+      bio: record.bio,
+      instagramHandle: record.instagramHandle,
+      wins: record.wins,
+      losses: record.losses,
       isMinor: isMinor(record.dateOfBirth, this.clock()),
       updatedAt: record.updatedAt.toISOString(),
       reviewStatus: record.reviewStatus,

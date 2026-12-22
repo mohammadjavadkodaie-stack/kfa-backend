@@ -11,7 +11,7 @@ import { InMemoryTotpRepository } from '../auth/totp/in-memory-totp.repository';
 import type { PrismaService } from '../database/prisma.service';
 import { AdminUsersQueryDto, toAdminUsersFilter } from './admin-users.dto';
 import { ADMIN_AUDIT_ACTIONS, AdminUsersService } from './admin-users.service';
-import { LogOwnerNotifier } from './owner-notifier';
+import type { OwnerAlerts } from '../ownership/owner-alerts';
 
 /**
  * `GET /admin/users` at the service boundary: the allowlist, the page maths,
@@ -74,7 +74,7 @@ function createHarness(audit: FakeAudit = new FakeAudit()) {
     policy,
     audit as unknown as AuditService,
     logger as unknown as PinoLogger,
-    new LogOwnerNotifier(logger as unknown as PinoLogger),
+    { alert: async () => undefined } as unknown as OwnerAlerts,
     new NoTransactions() as unknown as PrismaService,
   );
 

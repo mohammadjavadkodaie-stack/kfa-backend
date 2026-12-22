@@ -62,8 +62,16 @@ function record(
     countryOfResidence: merged.countryOfResidence,
     city: merged.city,
     clubName: merged.clubName ?? null,
+    coachName: merged.coachName ?? null,
+    coachPhone: merged.coachPhone ?? null,
     weightKg: merged.weightKg ?? null,
     heightCm: merged.heightCm ?? null,
+    belt: merged.belt ?? null,
+    weightClass: merged.weightClass ?? null,
+    bio: merged.bio ?? null,
+    instagramHandle: merged.instagramHandle ?? null,
+    wins: merged.wins ?? 0,
+    losses: merged.losses ?? 0,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     updatedAt: new Date('2026-01-02T00:00:00.000Z'),
     reviewStatus: 'DRAFT',
@@ -98,8 +106,16 @@ class RecordingProfiles implements AthleteProfileRepository {
       userId,
       ...data,
       clubName: data.clubName ?? null,
+      coachName: data.coachName ?? null,
+      coachPhone: data.coachPhone ?? null,
       weightKg: data.weightKg ?? null,
       heightCm: data.heightCm ?? null,
+      belt: data.belt ?? null,
+      weightClass: data.weightClass ?? null,
+      bio: data.bio ?? null,
+      instagramHandle: data.instagramHandle ?? null,
+      wins: data.wins ?? 0,
+      losses: data.losses ?? 0,
       createdAt: previous?.createdAt ?? NOW,
       updatedAt: NOW,
       reviewStatus: previous?.reviewStatus ?? 'DRAFT',
@@ -178,8 +194,15 @@ class FakePrisma {
   /** How many active identity documents the submit precondition will count. */
   activeDocuments = 0;
 
+  /** Active teacher letters of the minor rule; counted apart from the rest. */
+  coachLetters = 0;
+
   readonly identityDocument = {
-    count: (): Promise<number> => Promise.resolve(this.activeDocuments),
+    count: (args?: { where?: { kind?: string } }): Promise<number> => {
+      const kind = args?.where?.kind;
+      if (kind === 'COACH_LETTER') return Promise.resolve(this.coachLetters);
+      return Promise.resolve(this.activeDocuments);
+    },
   };
 
   constructor(private readonly profiles: RecordingProfiles) {}
@@ -299,8 +322,16 @@ describe('AthleteService', () => {
         'countryOfResidence',
         'city',
         'clubName',
+        'coachName',
+        'coachPhone',
         'weightKg',
         'heightCm',
+        'belt',
+        'weightClass',
+        'bio',
+        'instagramHandle',
+        'wins',
+        'losses',
       ],
     });
 
@@ -397,21 +428,29 @@ describe('AthleteService', () => {
     const view = await service.readProfile(actor, CONTEXT);
 
     expect(Object.keys(view).sort()).toEqual([
+      'belt',
+      'bio',
       'city',
       'clubName',
+      'coachName',
+      'coachPhone',
       'countryOfResidence',
       'dateOfBirth',
       'gender',
       'heightCm',
+      'instagramHandle',
       'isMinor',
       'legalFirstName',
       'legalLastName',
+      'losses',
       'nationality',
       'reviewStatus',
       'submittedAt',
       'subscriptionRequired',
       'updatedAt',
+      'weightClass',
       'weightKg',
+      'wins',
     ]);
     expect(view.updatedAt).toBe('2026-01-02T00:00:00.000Z');
     expect(JSON.stringify(view)).not.toContain(USER_ID);
@@ -666,6 +705,71 @@ describe('AthleteService', () => {
     await expect(service.readProfile(actor, CONTEXT)).resolves.toMatchObject({
       reviewStatus: 'REJECTED',
       rejectionReason: 'photo unreadable',
+    });
+  });
+});
+
+/**
+ * Stage 20: below the adult age the application also carries the teacher's
+ * letter and the teacher's contact details, so the submission is refused without
+ * them. The rule is checked here, on the server, for every caller.
+ */
+describe('AthleteService minor rule', () => {
+  const MINOR: AthleteProfileInput = { ...INPUT, dateOfBirth: '2016-06-15' };
+  const WITH_COACH: AthleteProfileInput = {
+    ...MINOR,
+    coachName: 'Coach Ali',
+    coachPhone: '+90 555 111 22 33',
+  };
+
+  it('refuses a minor without the teacher letter', async () => {
+    const { service, profiles, prisma } = createService();
+
+    profiles.rows.set(USER_ID, record(USER_ID, { dateOfBirth: MINOR.dateOfBirth }));
+    prisma.activeDocuments = 1;
+    prisma.coachLetters = 0;
+
+    await expect(codeOf(service.submitForReview(actor, WITH_COACH, CONTEXT))).resolves.toBe(
+      'profile_not_ready',
+    );
+    expect(profiles.submissions).toEqual([]);
+  });
+
+  it('refuses a minor without the teacher name and phone', async () => {
+    const { service, profiles, prisma } = createService();
+
+    profiles.rows.set(USER_ID, record(USER_ID, { dateOfBirth: MINOR.dateOfBirth }));
+    prisma.activeDocuments = 1;
+    prisma.coachLetters = 1;
+
+    await expect(codeOf(service.submitForReview(actor, MINOR, CONTEXT))).resolves.toBe(
+      'profile_not_ready',
+    );
+    expect(profiles.submissions).toEqual([]);
+  });
+
+  it('accepts a minor with the letter, the teacher and the phone', async () => {
+    const { service, profiles, prisma } = createService();
+
+    profiles.rows.set(USER_ID, record(USER_ID, { dateOfBirth: MINOR.dateOfBirth }));
+    prisma.activeDocuments = 1;
+    prisma.coachLetters = 1;
+
+    await expect(service.submitForReview(actor, WITH_COACH, CONTEXT)).resolves.toMatchObject({
+      reviewStatus: 'PENDING',
+    });
+    expect(profiles.submissions).toEqual([USER_ID]);
+  });
+
+  it('never asks an adult for the letter', async () => {
+    const { service, profiles, prisma } = createService();
+
+    profiles.rows.set(USER_ID, record());
+    prisma.activeDocuments = 1;
+    prisma.coachLetters = 0;
+
+    await expect(service.submitForReview(actor, INPUT, CONTEXT)).resolves.toMatchObject({
+      reviewStatus: 'PENDING',
     });
   });
 });

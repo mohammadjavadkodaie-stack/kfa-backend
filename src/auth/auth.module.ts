@@ -33,6 +33,8 @@ import {
 } from './email/email-code.store';
 import { OriginCheckGuard } from './guards/origin.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { EmergencyModule } from './emergency/emergency.module';
+import { SiteLockModule } from '../site-lock/site-lock.module';
 import {
   PROOF_NONCE_STORE,
   RedisProofNonceStore,
@@ -47,6 +49,7 @@ import { StaffGateGuard } from './totp/staff-gate.guard';
 import { StepUpGuard } from './totp/step-up.guard';
 import { TotpController } from './totp/totp.controller';
 import { TotpModule } from './totp/totp.module';
+import { OwnershipModule } from '../ownership/ownership.module';
 
 @Module({
   imports: [
@@ -55,6 +58,17 @@ import { TotpModule } from './totp/totp.module';
     PrismaModule,
     TotpModule,
     forwardRef(() => SecurityAlertsModule),
+    // Emergency owner login (Stage 12.4a): its routes are registered by this
+    // import and its service is injected into `EmailAuthService`.
+    EmergencyModule,
+    // The global site lock (Stage 12.4b): `EmailAuthService` must see the real
+    // switch here, otherwise its optional injection would stay undefined and the
+    // ordinary sign-in would keep answering while the site is locked.
+    SiteLockModule,
+    // Owners hear about each other's sign-ins and sensitive actions. The cycle
+    // (ownership needs the email transport from this module) is broken by
+    // `forwardRef` on both sides.
+    forwardRef(() => OwnershipModule),
   ],
   controllers: [AuthController, EmailAuthController, MeController, TotpController],
   providers: [

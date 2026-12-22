@@ -12,6 +12,7 @@ import { Public } from '../src/common/decorators/public.decorator';
 import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter';
 import { ENV } from '../src/config/config.module';
 import { loadEnv } from '../src/config/env';
+import { SiteLockService } from '../src/site-lock/site-lock.service';
 import { createTestApp } from './helpers/create-test-app';
 import { applyTestEnv } from './helpers/test-env';
 
@@ -49,6 +50,16 @@ class LimitedController {
   providers: [
     { provide: ENV, useFactory: () => loadEnv(process.env) },
     { provide: SESSION_REPOSITORY, useValue: { findActiveSession: () => Promise.resolve(null) } },
+    // `configureApp` registers the global site lock, which resolves this service
+    // by class token. The lock is not under test here, so it answers "unlocked"
+    // instead of reading the store.
+    {
+      provide: SiteLockService,
+      useValue: {
+        isLocked: () => Promise.resolve(false),
+        state: () => Promise.resolve({ locked: false, lockedAt: null }),
+      },
+    },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

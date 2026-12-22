@@ -19,6 +19,17 @@ import {
   PROFILE_PHOTOS_UPLOAD_PATH,
 } from './athlete/photos/profile-photos.controller';
 import { MAX_UPLOAD_BYTES } from './documents/ingest/ingest.constants';
+import { MAX_PROFILE_PHOTO_BYTES } from './athlete/photos/profile-photo.dto';
+import { MAX_VIDEO_BYTES } from './athlete/media/media.constants';
+import { createSiteLockMiddleware } from './site-lock/site-lock.middleware';
+import { SiteLockService } from './site-lock/site-lock.service';
+import {
+  SUPPORT_ATTACHMENT_MEDIA_TYPES,
+  SUPPORT_ATTACHMENT_UPLOAD_PATH,
+} from './support/support-attachments.controller';
+import { VIDEO_UPLOAD_MEDIA_TYPES, VIDEO_UPLOAD_PATH } from './athlete/media/videos.controller';
+import { HERO_IMAGE_MEDIA_TYPES } from './hero/hero.constants';
+import { MAX_HERO_IMAGE_BYTES } from './hero/hero.constants';
 
 /** Explicit CORS allowlists - no wildcards, no reflection of arbitrary origins. */
 export const CORS_ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
@@ -56,6 +67,11 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
     optionsSuccessStatus: 204,
   });
 
+  // Stage 12.4b: the global site lock runs before every parser and every guard,
+  // so a locked request is refused before its body is read or its token is
+  // verified. Only liveness, `/emergency/*` and `POST /auth/signin` get past it.
+  app.use(createSiteLockMiddleware(app.get(SiteLockService)));
+
   // The webhook route takes its body as raw JSON, so it gets its own reader in
   // front of the JSON parser: the bytes a provider signed are kept exactly, and
   // the request is marked so the JSON parser does not read the stream again.
@@ -86,13 +102,45 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
   );
 
   // The profile-photo upload is a file body too, so it gets the same reader and
-  // the same cap, bound to its own path. The family is tested on the bytes by the
-  // pipeline; this list only decides which requests are buffered at all.
+  // its own 50 MiB cap, bound to its own path. The family is tested on the bytes
+  // by the pipeline; this list only decides which requests are buffered at all.
   app.use(
     PROFILE_PHOTOS_UPLOAD_PATH,
     createRawBodyMiddleware({
       mediaTypes: PROFILE_PHOTO_MEDIA_TYPES,
+      limitBytes: MAX_PROFILE_PHOTO_BYTES,
+    }),
+  );
+
+  // A support attachment is a file body too - the same reader, the same 10 MiB
+  // cap, bound to its own path. The two image types are the only ones the
+  // pipeline accepts; anything else is refused before it is buffered.
+  app.use(
+    SUPPORT_ATTACHMENT_UPLOAD_PATH,
+    createRawBodyMiddleware({
+      mediaTypes: SUPPORT_ATTACHMENT_MEDIA_TYPES,
       limitBytes: MAX_UPLOAD_BYTES,
+    }),
+  );
+
+  // A video clip is the largest body this API reads: 50 MiB, bound to its own
+  // path, and only for the two containers the pipeline can re-encode.
+  app.use(
+    VIDEO_UPLOAD_PATH,
+    createRawBodyMiddleware({
+      mediaTypes: VIDEO_UPLOAD_MEDIA_TYPES,
+      limitBytes: MAX_VIDEO_BYTES,
+    }),
+  );
+
+  // A hero picture is a file body too: the same reader, its own 4 MiB cap,
+  // bound to the panel's slide routes. Only the two image types are buffered,
+  // so the JSON routes under the same prefix pass through untouched.
+  app.use(
+    '/admin/hero/slides',
+    createRawBodyMiddleware({
+      mediaTypes: HERO_IMAGE_MEDIA_TYPES,
+      limitBytes: MAX_HERO_IMAGE_BYTES,
     }),
   );
 

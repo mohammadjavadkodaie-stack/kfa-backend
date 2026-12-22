@@ -41,6 +41,12 @@ export const DOCUMENT_VIEW_TOKEN_SECRET_MIN_LENGTH = 32;
 /** Exact decoded length of the nightly-backup encryption key (AES-256). */
 export const BACKUP_ENCRYPTION_KEY_BYTES = 32;
 
+/** Exact length of an emergency code hash: one SHA-256 digest as lowercase hex. */
+export const EMERGENCY_CODE_SHA256_HEX_LENGTH = 64;
+
+/** Minimum accepted length of the emergency-token signing secret. */
+export const EMERGENCY_TOKEN_SECRET_MIN_LENGTH = 32;
+
 /** Maximum accepted length of an operational notification address. */
 const NOTIFY_EMAIL_MAX_LENGTH = 320;
 
@@ -290,6 +296,18 @@ const notifyEmailSchema = z
   .max(NOTIFY_EMAIL_MAX_LENGTH)
   .refine((value) => /^[^<>@\s]+@[^<>@\s]+$/u.test(value), { message: 'must be a mailbox string' });
 
+/**
+ * One SHA-256 digest of an emergency code, lowercase hex. Lowercase only: the
+ * comparison hashes the typed code with `digest('hex')`, so an uppercase value
+ * would silently never match, and a loud boot error is the honest answer.
+ */
+const emergencyCodeHashSchema = z
+  .string()
+  .regex(
+    /^[0-9a-f]{64}$/u,
+    `must be ${EMERGENCY_CODE_SHA256_HEX_LENGTH} lowercase hex characters (a SHA-256 digest)`,
+  );
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(NODE_ENVS).default('development'),
@@ -300,10 +318,6 @@ export const envSchema = z
     TRUST_CF_COUNTRY_HEADER: z
       .enum(['true', 'false'], 'must be true or false')
       .default('false')
-      .transform((value) => value === 'true'),
-    DANGEROUS_ACTION_APPROVAL_ENABLED: z
-      .enum(['true', 'false'], 'must be true or false')
-      .default('true')
       .transform((value) => value === 'true'),
     BODY_LIMIT_BYTES: z.coerce
       .number()
@@ -434,6 +448,24 @@ export const envSchema = z
           });
         }
       })
+      .optional(),
+
+    /**
+     * Emergency owner login (Stage 12.4a). The owner types code A into the
+     * email field and code B into the password field of the ordinary sign-in
+     * form, and only these digests are configured. The three settings move
+     * together (see the all-or-none refinement below): none of them means the
+     * feature is off, and then nothing is required in production either.
+     */
+    EMERGENCY_CODE_A_SHA256: emergencyCodeHashSchema.optional(),
+    EMERGENCY_CODE_B_SHA256: emergencyCodeHashSchema.optional(),
+    EMERGENCY_TOKEN_SECRET: z
+      .string()
+      .min(
+        EMERGENCY_TOKEN_SECRET_MIN_LENGTH,
+        `must be at least ${EMERGENCY_TOKEN_SECRET_MIN_LENGTH} characters`,
+      )
+      .max(1024, 'must be at most 1024 characters')
       .optional(),
 
     /**
@@ -639,6 +671,20 @@ export const envSchema = z
       .string()
       .regex(/^https:\/\/[^\s]{4,300}$/u, 'must be an absolute https URL')
       .optional(),
+
+    /**
+     * Public origin of the member-facing site (Stage 21). The membership card's
+     * QR code encodes `<PUBLIC_SITE_URL>/v/<code>`, so this is the address a
+     * phone scanner opens. Development falls back to the local web app; a
+     * deployment sets its own origin, and a card printed with the wrong one would
+     * be printed with a QR pointing nowhere - which is why production also
+     * insists on https.
+     */
+    PUBLIC_SITE_URL: z
+      .string()
+      .trim()
+      .regex(/^https?:\/\/[^\s]{4,300}$/u, 'must be an absolute http(s) URL')
+      .default('http://localhost:3000'),
   })
   .superRefine((env, ctx) => {
     if (
@@ -716,6 +762,29 @@ export const envSchema = z
         path: ['DOCUMENT_MASTER_KEY_PREVIOUS_ID'],
         message: 'must be set together with DOCUMENT_MASTER_KEY_PREVIOUS',
       });
+    }
+
+    // The emergency login is one feature with three settings, in every
+    // environment: either all of them (feature on) or none (feature off). A
+    // half-configured set is refused instead of silently degrading into a
+    // deployment that believes it has a break-glass path and does not.
+    const emergencySettings = [
+      'EMERGENCY_CODE_A_SHA256',
+      'EMERGENCY_CODE_B_SHA256',
+      'EMERGENCY_TOKEN_SECRET',
+    ] as const;
+    const configuredEmergency = emergencySettings.filter((name) => env[name] !== undefined);
+
+    if (configuredEmergency.length > 0 && configuredEmergency.length < emergencySettings.length) {
+      for (const name of emergencySettings) {
+        if (env[name] === undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is required when any emergency setting is set',
+          });
+        }
+      }
     }
 
     // Object storage is all-or-nothing: a bucket without credentials (or an
@@ -830,6 +899,16 @@ export const envSchema = z
 
     if (env.NODE_ENV !== 'production') {
       return;
+    }
+
+    // A card printed with a plain-http address puts a QR code on a public card
+    // that no phone will open without a warning.
+    if (!env.PUBLIC_SITE_URL.startsWith('https://')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PUBLIC_SITE_URL'],
+        message: 'must be an https origin in production',
+      });
     }
 
     if (!hasRequiredTls(env.DATABASE_URL)) {

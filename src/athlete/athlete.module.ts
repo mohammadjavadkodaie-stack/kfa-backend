@@ -23,6 +23,10 @@ import { ProfilePhotosController } from './photos/profile-photos.controller';
 import { ProfilePhotosService } from './photos/profile-photos.service';
 import { PrismaProfilePhotoRepository } from './photos/prisma-profile-photo.repository';
 import { PublicProfilePhotosController } from './photos/public-profile-photos.controller';
+import { ATHLETE_RESUME_REPOSITORY } from './resume/athlete-resume.repository';
+import { AthleteResumeService } from './resume/athlete-resume.service';
+import { PrismaAthleteResumeRepository } from './resume/prisma-athlete-resume.repository';
+import { PublicAthleteResumeController } from './resume/public-athlete-resume.controller';
 import { AthleteFollowController } from './social/athlete-follow.controller';
 import { ATHLETE_FOLLOW_REPOSITORY } from './social/athlete-follow.repository';
 import { AthleteFollowService } from './social/athlete-follow.service';
@@ -45,6 +49,8 @@ import { PrismaPhotoLikeRepository } from './social/prisma-photo-like.repository
     // The unauthenticated surface: one approved photo's bytes, one approved
     // listing, and the single-use preview link both marked `@Public()`.
     PublicProfilePhotosController,
+    // The public resume: one approved profile, read-only, per-address budget.
+    PublicAthleteResumeController,
     ProfilePhotoViewFileController,
     // Following and liking: any signed-in caller, counted per user and address.
     AthleteFollowController,
@@ -72,11 +78,20 @@ import { PrismaPhotoLikeRepository } from './social/prisma-photo-like.repository
     { provide: ATHLETE_FOLLOW_REPOSITORY, useClass: PrismaAthleteFollowRepository },
     PhotoLikeService,
     { provide: PHOTO_LIKE_REPOSITORY, useClass: PrismaPhotoLikeRepository },
+    // The public resume reads its own rows; nothing else touches them.
+    AthleteResumeService,
+    { provide: ATHLETE_RESUME_REPOSITORY, useClass: PrismaAthleteResumeRepository },
   ],
   // Exported so the review module reads and writes the same profile rows and the
   // same clock instead of declaring a second binding of either, and issues its
   // preview links through the very service the owner route uses.
-  exports: [AthleteService, ATHLETE_PROFILE_REPOSITORY, CLOCK, ProfilePhotoViewService],
+  exports: [
+    AthleteService,
+    ATHLETE_PROFILE_REPOSITORY,
+    CLOCK,
+    ProfilePhotoViewService,
+    AthleteResumeService,
+  ],
 })
 export class AthleteModule implements NestModule {
   /**

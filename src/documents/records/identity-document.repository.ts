@@ -14,7 +14,7 @@ import type { Prisma } from '@prisma/client';
 export const IDENTITY_DOCUMENT_REPOSITORY = Symbol('IDENTITY_DOCUMENT_REPOSITORY');
 
 /** What the document is, not what it contains. */
-export type DocumentKind = 'NATIONAL_ID' | 'MEDAL' | 'CERTIFICATE';
+export type DocumentKind = 'NATIONAL_ID' | 'MEDAL' | 'CERTIFICATE' | 'COACH_LETTER';
 
 /** The two formats the ingest pipeline produces and the only ones the table accepts. */
 export type DocumentContentType = 'image/jpeg' | 'image/png';

@@ -261,7 +261,15 @@ export function buildProofNonceStore(client: unknown): ProofNonceStore | null {
   // The pipeline is exported, not duplicated: the profile-photo routes reuse the
   // one that already decides size, format, metadata stripping and scanning, so
   // there is no second answer to "what is an acceptable image" in the codebase.
-  exports: [DocumentUploadService, DocumentCryptoService, DocumentIngestService, DOCUMENT_STORAGE],
+  exports: [
+    DocumentUploadService,
+    DocumentCryptoService,
+    DocumentIngestService,
+    DOCUMENT_STORAGE,
+    // The clip pipeline scans the bytes it is about to hand to ffmpeg; the same
+    // gate, the same fail-closed default.
+    VIRUS_SCANNER,
+  ],
 })
 export class DocumentsModule implements NestModule {
   /**

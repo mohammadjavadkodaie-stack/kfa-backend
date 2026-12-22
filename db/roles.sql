@@ -149,3 +149,71 @@ BEGIN
 END
 $$;
 
+-- support_threads, support_messages, support_attachments (stage 16): the runtime
+-- role reads and appends, moves only the claim/activity/close columns and
+-- retires an attachment by status. It never gets DELETE: the 12-month retention
+-- step runs with the migrator credentials. The migration applies the same
+-- grants (guarded on the role existing), so either execution order is safe.
+DO $$
+BEGIN
+    IF to_regclass('public.support_threads') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.support_threads, public.support_messages, public.support_attachments FROM PUBLIC, kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.support_threads TO kfa_app';
+        EXECUTE 'GRANT UPDATE (status, claimed_by_user_id, claimed_at, last_message_at, closed_at, closed_by_user_id) ON TABLE public.support_threads TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.support_messages TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.support_attachments TO kfa_app';
+        EXECUTE 'GRANT UPDATE (status, deleted_at) ON TABLE public.support_attachments TO kfa_app';
+    END IF;
+END
+$$;
+
+-- athlete_videos, video_likes, video_views, video_comments, video_reports and
+-- content_rules_acceptances (stage 17): the runtime role reads and appends, and
+-- moves only the review/withdraw columns of a clip. It never deletes a clip - a
+-- deletion is a stamp - and a report is append-only evidence. The migration
+-- applies the same grants.
+DO $$
+BEGIN
+    IF to_regclass('public.athlete_videos') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.athlete_videos, public.video_likes, public.video_views, public.video_comments, public.video_reports, public.content_rules_acceptances FROM PUBLIC, kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.athlete_videos TO kfa_app';
+        EXECUTE 'GRANT UPDATE (status, caption, view_count, public_key, public_size_bytes, poster_key, reviewed_at, reviewed_by_id, rejection_reason, deleted_at) ON TABLE public.athlete_videos TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT, DELETE ON TABLE public.video_likes TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.video_views TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.video_comments TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT ON TABLE public.video_reports TO kfa_app';
+        EXECUTE 'GRANT SELECT, INSERT, UPDATE ON TABLE public.content_rules_acceptances TO kfa_app';
+    END IF;
+END
+$$;
+
+-- site_state (stage 12.4b): the one global site lock. The single row is inserted
+-- by the migration, so the runtime role only ever reads it and flips `locked` -
+-- no INSERT, no DELETE, no TRUNCATE - and `id` never moves, so the UPDATE is
+-- column-level and covers only the switch and its two stamps. The migration
+-- applies the same grants (guarded on the role existing), so either execution
+-- order is safe.
+DO $$
+BEGIN
+    IF to_regclass('public.site_state') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.site_state FROM PUBLIC, kfa_app';
+        EXECUTE 'GRANT SELECT ON TABLE public.site_state TO kfa_app';
+        EXECUTE 'GRANT UPDATE (locked, locked_at, updated_at) ON TABLE public.site_state TO kfa_app';
+    END IF;
+END
+$$;
+
+-- pending_approvals (stage 14: two-person approval removed): the queue is history
+-- only. Nothing in the application reads or writes it any more - every sensitive
+-- action runs directly behind a fresh second factor and tells the owners - so the
+-- runtime role keeps SELECT and loses every write. A queued row can therefore
+-- never be created again, and an old one is never executed: the migration cancels
+-- whatever was still pending.
+DO $$
+BEGIN
+    IF to_regclass('public.pending_approvals') IS NOT NULL THEN
+        EXECUTE 'REVOKE ALL ON TABLE public.pending_approvals FROM PUBLIC, kfa_app';
+        EXECUTE 'GRANT SELECT ON TABLE public.pending_approvals TO kfa_app';
+    END IF;
+END
+$$;

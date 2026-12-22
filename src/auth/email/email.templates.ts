@@ -79,6 +79,7 @@ const noticeNames: Record<EmailLocale, Record<EmailNoticeKind, string>> = {
     admin_granted: 'Administrator access was granted',
     failed_login_ip_surge: 'Security alert: repeated failed logins from one IP address',
     backup_failed: 'KFA nightly database backup failed',
+    owner_sensitive_action: 'KFA owner notice: a sensitive action was performed',
   },
   fa: {
     password_changed: 'رمز عبور شما تغییر کرد',
@@ -87,6 +88,7 @@ const noticeNames: Record<EmailLocale, Record<EmailNoticeKind, string>> = {
     admin_granted: 'دسترسی مدیر اعطا شد',
     failed_login_ip_surge: 'تنبيه أمني: محاولات تسجيل دخول فاشلة متكررة',
     backup_failed: 'پشتیبان‌گیری شبانه پایگاه داده KFA ناموفق بود',
+    owner_sensitive_action: 'اطلاع‌رسانی مالک KFA: یک کار حساس انجام شد',
   },
   tr: {
     password_changed: 'Şifreniz değiştirildi',
@@ -95,6 +97,7 @@ const noticeNames: Record<EmailLocale, Record<EmailNoticeKind, string>> = {
     admin_granted: 'Yönetici erişimi verildi',
     failed_login_ip_surge: 'Güvenlik uyarısı: aynı IP adresinden tekrarlanan başarısız girişler',
     backup_failed: 'KFA gece veritabanı yedeği başarısız oldu',
+    owner_sensitive_action: 'KFA sahip bildirimi: hassas bir işlem yapıldı',
   },
   ar: {
     password_changed: 'تم تغيير كلمة المرور',
@@ -103,6 +106,7 @@ const noticeNames: Record<EmailLocale, Record<EmailNoticeKind, string>> = {
     admin_granted: 'تم منح صلاحية المدير',
     failed_login_ip_surge: 'تنبيه أمني: محاولات تسجيل دخول فاشلة متكررة',
     backup_failed: 'فشل النسخ الاحتياطي الليلي لقاعدة بيانات KFA',
+    owner_sensitive_action: 'إشعار مالك KFA: تم تنفيذ إجراء حساس',
   },
 };
 
