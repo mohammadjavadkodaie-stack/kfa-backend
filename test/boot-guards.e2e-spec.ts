@@ -18,6 +18,8 @@ const PROD_PROVIDER_ENV = {
   CAPTCHA_PROVIDER: 'turnstile',
   TURNSTILE_SECRET_KEY: 'test-only-turnstile-secret-key',
   TURNSTILE_EXPECTED_HOSTNAME: 'app.example',
+  // Production also insists the member-facing origin is https.
+  PUBLIC_SITE_URL: 'https://app.example',
   EMAIL_PROVIDER: 'resend',
   RESEND_API_KEY: 'test-only-resend-api-key',
   EMAIL_FROM: 'KFA <no-reply@example.com>',

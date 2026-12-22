@@ -38,6 +38,8 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
     countryOfResidence: 'SE',
     city: 'Karachi',
     clubName: 'KFA Academy',
+    coachName: 'Coach Ali',
+    coachPhone: '+90 555 111 22 33',
     weightKg: 41,
     heightCm: 152,
     ...overrides,
@@ -46,20 +48,28 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 
 /** The fields the API promises, and nothing else. */
 const VIEW_FIELDS = [
+  'belt',
+  'bio',
   'city',
   'clubName',
+  'coachName',
+  'coachPhone',
   'countryOfResidence',
   'dateOfBirth',
   'gender',
   'heightCm',
+  'instagramHandle',
   'isMinor',
   'legalFirstName',
   'legalLastName',
+  'losses',
   'nationality',
   'reviewStatus',
   'submittedAt',
   'updatedAt',
+  'weightClass',
   'weightKg',
+  'wins',
 ];
 
 describe('Athlete profile routes (e2e)', () => {

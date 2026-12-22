@@ -150,6 +150,10 @@ model AthleteProfile {
   countryOfResidence String              @map("country_of_residence") @db.VarChar(2)
   city               String
   clubName           String?             @map("club_name")
+  /// Stage 20: the teacher (coach) who vouches for a minor athlete, and the
+  /// phone number the staff call to check the letter they uploaded.
+  coachName          String?             @map("coach_name") @db.VarChar(120)
+  coachPhone         String?             @map("coach_phone") @db.VarChar(32)
   weightKg           Int?                @map("weight_kg")
   heightCm           Int?                @map("height_cm")
   /// Stage 22: the public resume the athlete keeps up to date. Every one of

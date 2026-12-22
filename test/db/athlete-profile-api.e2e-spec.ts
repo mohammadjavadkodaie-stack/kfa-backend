@@ -201,8 +201,16 @@ describeWithDatabase('athlete profile service (PostgreSQL)', () => {
         'countryOfResidence',
         'city',
         'clubName',
+        'coachName',
+        'coachPhone',
         'weightKg',
         'heightCm',
+        'belt',
+        'weightClass',
+        'bio',
+        'instagramHandle',
+        'wins',
+        'losses',
       ],
     });
     expect(rowFor(ATHLETE_AUDIT_ACTIONS.PROFILE_UPDATE)[0]?.metadata).toEqual({

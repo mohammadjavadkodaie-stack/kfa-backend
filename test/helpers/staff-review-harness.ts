@@ -38,6 +38,8 @@ export function profileBody(overrides: Record<string, unknown> = {}): Record<str
     countryOfResidence: 'SE',
     city: 'Karachi',
     clubName: 'KFA Academy',
+    coachName: 'Coach Ali',
+    coachPhone: '+90 555 111 22 33',
     weightKg: 41,
     heightCm: 152,
     ...overrides,

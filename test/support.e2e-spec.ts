@@ -322,7 +322,8 @@ describe('Support chat routes (e2e)', () => {
       .expect(200);
 
     expect(file.headers['content-type']).toBe('image/jpeg');
-    expect(file.headers['content-disposition']).toBe('attachment; filename="screenshot.jpg"');
+    // The stored row keeps no file name: the download is named after its type.
+    expect(file.headers['content-disposition']).toBe('attachment; filename="attachment.jpg"');
     expect(file.headers['x-content-type-options']).toBe('nosniff');
     expect(file.headers['cache-control']).toBe('no-store');
     expect((file.body as Buffer).length).toBeGreaterThan(0);
