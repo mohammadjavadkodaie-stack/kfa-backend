@@ -11,9 +11,35 @@
  */
 
 import type { CompanyKind, Prisma } from '@prisma/client';
+import type { CompanyContactKindValue } from './company-contacts';
 
 /** DI token so the Prisma implementation can be swapped in tests. */
 export const COMPANY_REPOSITORY = Symbol('COMPANY_REPOSITORY');
+
+/** One stored channel of a company, as the staff read hands it back. */
+export interface CompanyContactRow {
+  readonly id: string;
+  readonly kind: CompanyContactKindValue;
+  readonly label: string | null;
+  readonly value: string;
+  readonly position: number;
+}
+
+/** One channel the staff write is about to store; the list order is the position. */
+export interface NewCompanyContact {
+  readonly kind: CompanyContactKindValue;
+  readonly label: string | null;
+  readonly value: string;
+  readonly position: number;
+}
+
+/** The bytes and metadata of one company logo. */
+export interface CompanyLogoInput {
+  readonly bytes: Buffer;
+  readonly contentType: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
+}
 
 /** The columns one company may carry. */
 export interface CompanyRow {
@@ -39,6 +65,10 @@ export interface CompanyRow {
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;
+  /** The printed channels, in their stored order. */
+  readonly contacts: readonly CompanyContactRow[];
+  /** When the logo was last replaced; null when the company has none. */
+  readonly logoUpdatedAt: Date | null;
 }
 
 /** What a creation needs; the two staff columns come from the verified token. */
@@ -108,4 +138,30 @@ export interface CompanyRepository {
    * the service knows there is a next page without a second query.
    */
   listActive(limit: number, cursor: string | undefined): Promise<CompanyRow[]>;
+
+  /**
+   * Replaces every channel of one live company as a single list: the old rows
+   * go and the new ones are inserted, so a channel removed from the list really
+   * disappears. `0` means the company is missing or retired.
+   */
+  replaceContacts(
+    companyId: string,
+    contacts: readonly NewCompanyContact[],
+    updatedById: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<number>;
+
+  /**
+   * Stores the one logo of a live company, replacing any previous picture;
+   * `0` means the company is missing or retired.
+   */
+  upsertLogo(
+    companyId: string,
+    logo: CompanyLogoInput,
+    updatedById: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<number>;
+
+  /** Drops the logo of a live company; the number of pictures removed. */
+  deleteLogo(companyId: string, updatedById: string, tx: Prisma.TransactionClient): Promise<number>;
 }

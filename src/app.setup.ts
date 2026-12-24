@@ -30,6 +30,7 @@ import {
 import { VIDEO_UPLOAD_MEDIA_TYPES, VIDEO_UPLOAD_PATH } from './athlete/media/videos.controller';
 import { HERO_IMAGE_MEDIA_TYPES } from './hero/hero.constants';
 import { MAX_HERO_IMAGE_BYTES } from './hero/hero.constants';
+import { COMPANY_LOGO_MEDIA_TYPES, MAX_COMPANY_LOGO_BYTES } from './company/company-logo.dto';
 
 /** Explicit CORS allowlists - no wildcards, no reflection of arbitrary origins. */
 export const CORS_ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
@@ -141,6 +142,17 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
     createRawBodyMiddleware({
       mediaTypes: HERO_IMAGE_MEDIA_TYPES,
       limitBytes: MAX_HERO_IMAGE_BYTES,
+    }),
+  );
+
+  // A company logo is a file body too: the same reader, its own 2 MiB cap,
+  // bound to the staff company routes. Only the three image types are buffered,
+  // so the JSON writes under the same prefix pass through untouched.
+  app.use(
+    '/staff/companies',
+    createRawBodyMiddleware({
+      mediaTypes: COMPANY_LOGO_MEDIA_TYPES,
+      limitBytes: MAX_COMPANY_LOGO_BYTES,
     }),
   );
 

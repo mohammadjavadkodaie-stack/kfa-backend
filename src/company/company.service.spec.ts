@@ -5,7 +5,15 @@ import type { PolicySubject } from '../auth/policy/access-policy';
 import type { AccessPolicyContext } from '../auth/policy/access-policy.service';
 import { Role } from '../auth/roles';
 import type { PrismaService } from '../database/prisma.service';
-import type { CompanyPatch, CompanyRepository, CompanyRow, NewCompany } from './company.repository';
+import type {
+  CompanyContactRow,
+  CompanyLogoInput,
+  CompanyPatch,
+  CompanyRepository,
+  CompanyRow,
+  NewCompany,
+  NewCompanyContact,
+} from './company.repository';
 import {
   COMPANY_AUDIT_ACTIONS,
   CompanyService,
@@ -40,8 +48,10 @@ const INPUT: CreateCompanyInput = {
 
 class FakeCompanies implements CompanyRepository {
   readonly rows: MutableCompany[] = [];
+  readonly logos = new Map<string, CompanyLogoInput>();
 
   private nextId = 0;
+  private nextContact = 0;
 
   async create(input: NewCompany, _tx: Prisma.TransactionClient): Promise<CompanyRow> {
     const now = new Date('2026-11-01T00:00:00.000Z');
@@ -65,6 +75,8 @@ class FakeCompanies implements CompanyRepository {
       naceCode: null,
       address: null,
       contactEmail: null,
+      contacts: [],
+      logoUpdatedAt: null,
       ...input,
     };
 
@@ -116,17 +128,83 @@ class FakeCompanies implements CompanyRepository {
     return live.slice(start, start + limit);
   }
 
-  snapshot(): MutableCompany[] {
-    return structuredClone(this.rows);
+  async replaceContacts(
+    companyId: string,
+    contacts: readonly NewCompanyContact[],
+    updatedById: string,
+    _tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const row = this.live(companyId);
+
+    if (row === undefined) return 0;
+
+    row.contacts = contacts.map((contact): CompanyContactRow => ({
+      id: `contact-${this.nextContact}`,
+      kind: contact.kind,
+      label: contact.label,
+      value: contact.value,
+      position: contact.position,
+    }));
+    this.nextContact += 1;
+    row.updatedById = updatedById;
+
+    return 1;
   }
 
-  restore(snapshot: MutableCompany[]): void {
-    this.rows.splice(0, this.rows.length, ...snapshot);
+  async upsertLogo(
+    companyId: string,
+    logo: CompanyLogoInput,
+    updatedById: string,
+    _tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const row = this.live(companyId);
+
+    if (row === undefined) return 0;
+
+    this.logos.set(companyId, logo);
+    row.logoUpdatedAt = new Date(row.updatedAt.getTime() + 1_000);
+    row.updatedById = updatedById;
+
+    return 1;
+  }
+
+  async deleteLogo(
+    companyId: string,
+    updatedById: string,
+    _tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const row = this.live(companyId);
+
+    if (row === undefined) return 0;
+
+    row.updatedById = updatedById;
+
+    if (row.logoUpdatedAt === null) return 0;
+
+    this.logos.delete(companyId);
+    row.logoUpdatedAt = null;
+
+    return 1;
+  }
+
+  snapshot(): FakeSnapshot {
+    return { rows: structuredClone(this.rows), logos: [...this.logos.entries()] };
+  }
+
+  restore(snapshot: FakeSnapshot): void {
+    this.rows.splice(0, this.rows.length, ...snapshot.rows);
+    this.logos.clear();
+    for (const [companyId, logo] of snapshot.logos) this.logos.set(companyId, logo);
   }
 
   private live(companyId: string): MutableCompany | undefined {
     return this.rows.find((row) => row.id === companyId && row.deletedAt === null);
   }
+}
+
+interface FakeSnapshot {
+  readonly rows: MutableCompany[];
+  readonly logos: [string, CompanyLogoInput][];
 }
 
 class FakeAudit {
@@ -290,5 +368,119 @@ describe('CompanyService', () => {
 
     expect(second.items.map((row) => row.slug)).toEqual(['company-0']);
     expect(second.nextCursor).toBeNull();
+  });
+
+  it('replaces the channels as one ordered list and audits only the count', async () => {
+    const { service, repository, audit } = createService();
+
+    await service.create(INPUT, ACTOR, CONTEXT);
+
+    const updated = await service.replaceContacts(
+      COMPANY_ID,
+      [
+        { kind: 'INSTAGRAM', label: 'Ofis', value: '@acme' },
+        { kind: 'PHONE', label: null, value: '+90 532 000 00 00' },
+      ],
+      ACTOR,
+      CONTEXT,
+    );
+
+    expect(updated.contacts.map((contact) => [contact.kind, contact.position])).toEqual([
+      ['INSTAGRAM', 0],
+      ['PHONE', 1],
+    ]);
+
+    const recorded = JSON.stringify(audit.records[1]);
+
+    expect(audit.records[1]?.action).toBe(COMPANY_AUDIT_ACTIONS.CONTACTS_UPDATED);
+    expect(recorded).toContain('"count":2');
+    expect(recorded).not.toContain('@acme');
+    expect(recorded).not.toContain('532');
+
+    const cleared = await service.replaceContacts(COMPANY_ID, [], ACTOR, CONTEXT);
+
+    expect(cleared.contacts).toEqual([]);
+    expect(repository.rows).toHaveLength(1);
+  });
+
+  it('answers 404 when the channels of a missing company are written', async () => {
+    const { service, audit } = createService();
+
+    await expect(service.replaceContacts('missing', [], ACTOR, CONTEXT)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(audit.records).toEqual([]);
+  });
+
+  it('stores the logo digest and size, puts it first in date order and audits no bytes', async () => {
+    const { service, repository, audit } = createService();
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x01, 0x02]);
+
+    await service.create(INPUT, ACTOR, CONTEXT);
+
+    const updated = await service.replaceLogo(
+      COMPANY_ID,
+      { bytes, contentType: 'image/jpeg' },
+      ACTOR,
+      CONTEXT,
+    );
+
+    expect(updated.logoUpdatedAt).not.toBeNull();
+
+    const stored = repository.logos.get(COMPANY_ID);
+
+    expect(stored?.sizeBytes).toBe(bytes.length);
+    expect(stored?.contentType).toBe('image/jpeg');
+    expect(stored?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const recorded = JSON.stringify(audit.records[1]);
+
+    expect(audit.records[1]?.action).toBe(COMPANY_AUDIT_ACTIONS.LOGO_UPDATED);
+    expect(recorded).toContain('"sizeBytes":6');
+    expect(recorded).toContain('image/jpeg');
+  });
+
+  it('drops the logo once and leaves a second removal without an audit row', async () => {
+    const { service, repository, audit } = createService();
+
+    await service.create(INPUT, ACTOR, CONTEXT);
+    await service.replaceLogo(
+      COMPANY_ID,
+      {
+        bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        contentType: 'image/png',
+      },
+      ACTOR,
+      CONTEXT,
+    );
+
+    const cleared = await service.clearLogo(COMPANY_ID, ACTOR, CONTEXT);
+
+    expect(cleared.logoUpdatedAt).toBeNull();
+    expect(repository.logos.has(COMPANY_ID)).toBe(false);
+
+    const again = await service.clearLogo(COMPANY_ID, ACTOR, CONTEXT);
+
+    expect(again.logoUpdatedAt).toBeNull();
+    expect(audit.records.map((row) => row.action)).toEqual([
+      COMPANY_AUDIT_ACTIONS.CREATED,
+      COMPANY_AUDIT_ACTIONS.LOGO_UPDATED,
+      COMPANY_AUDIT_ACTIONS.LOGO_REMOVED,
+    ]);
+  });
+
+  it('answers 404 for a logo write on a company that does not exist', async () => {
+    const { service, audit } = createService();
+
+    await expect(
+      service.replaceLogo(
+        'missing',
+        { bytes: Buffer.from([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' },
+        ACTOR,
+        CONTEXT,
+      ),
+    ).rejects.toThrow(NotFoundException);
+    await expect(service.clearLogo('missing', ACTOR, CONTEXT)).rejects.toThrow(NotFoundException);
+    expect(audit.records).toEqual([]);
   });
 });

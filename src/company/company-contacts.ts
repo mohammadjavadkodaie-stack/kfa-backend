@@ -19,6 +19,8 @@ export type CompanyContactKindValue = (typeof COMPANY_CONTACT_KINDS)[number];
 
 export const MAX_CONTACT_VALUE_LENGTH = 300;
 export const MAX_CONTACT_LABEL_LENGTH = 120;
+/** One company prints at most this many channels; a card is not a directory. */
+export const MAX_COMPANY_CONTACTS = 20;
 
 /** One row as the public read sends it. */
 export interface CompanyContactView {

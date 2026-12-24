@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -22,8 +23,10 @@ import {
   CompanyListQueryDto,
   CompanyParamsDto,
   parseCreateCompany,
+  parseCompanyContacts,
   parseUpdateCompany,
 } from './company.dto';
+import { parseCompanyLogoBody } from './company-logo.dto';
 import type { CompanyRow } from './company.repository';
 import { CompanyService, type CompanyPage } from './company.service';
 
@@ -31,7 +34,10 @@ import { CompanyService, type CompanyPage } from './company.service';
  * Staff maintenance of company profiles:
  * `GET /staff/companies`, `GET /staff/companies/:id`,
  * `POST /staff/companies`, `PATCH /staff/companies/:id` and
- * `DELETE /staff/companies/:id`.
+ * `DELETE /staff/companies/:id`. The public face of a company - its contact
+ * channels and its logo - is written through
+ * `PUT /staff/companies/:id/contacts`, `PUT /staff/companies/:id/logo`
+ * (raw picture body) and `DELETE /staff/companies/:id/logo`.
  *
  * The guard stack is the staff write stack:
  *
@@ -103,6 +109,50 @@ export class StaffCompanyController {
     @Req() request: AuthenticatedRequest,
   ): Promise<void> {
     await this.companies.delete(params.id, this.actor(request), this.context(request));
+  }
+
+  /** Replaces the printed channels as one list, in the order sent. */
+  @Roles(Role.ADMIN, Role.OWNER)
+  @RequireStepUp()
+  @Put(':id/contacts')
+  async replaceContacts(
+    @Param() params: CompanyParamsDto,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<CompanyRow> {
+    return this.companies.replaceContacts(
+      params.id,
+      parseCompanyContacts(body),
+      this.actor(request),
+      this.context(request),
+    );
+  }
+
+  /** Replaces the logo; the picture arrives as the raw request body. */
+  @Roles(Role.ADMIN, Role.OWNER)
+  @RequireStepUp()
+  @Put(':id/logo')
+  async replaceLogo(
+    @Param() params: CompanyParamsDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<CompanyRow> {
+    return this.companies.replaceLogo(
+      params.id,
+      parseCompanyLogoBody(request),
+      this.actor(request),
+      this.context(request),
+    );
+  }
+
+  /** Drops the logo; a company without one keeps its card. */
+  @Roles(Role.ADMIN, Role.OWNER)
+  @RequireStepUp()
+  @Delete(':id/logo')
+  async clearLogo(
+    @Param() params: CompanyParamsDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<CompanyRow> {
+    return this.companies.clearLogo(params.id, this.actor(request), this.context(request));
   }
 
   /** AuthGuard runs first, so a missing principal is a wiring bug, not input. */

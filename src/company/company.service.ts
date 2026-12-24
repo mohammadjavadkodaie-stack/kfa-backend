@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   ConflictException,
   Inject,
@@ -12,6 +13,8 @@ import type { PolicySubject } from '../auth/policy/access-policy';
 import type { AccessPolicyContext } from '../auth/policy/access-policy.service';
 import { PrismaService } from '../database/prisma.service';
 import { DEFAULT_COMPANY_PAGE_SIZE, MAX_COMPANY_PAGE_SIZE } from './company.dto';
+import type { CompanyContactWire } from './company.dto';
+import type { CompanyLogoUpload } from './company-logo.dto';
 import {
   COMPANY_REPOSITORY,
   type CompanyPatch,
@@ -24,6 +27,9 @@ export const COMPANY_AUDIT_ACTIONS = {
   CREATED: 'company.created',
   UPDATED: 'company.updated',
   DELETED: 'company.deleted',
+  CONTACTS_UPDATED: 'company.contacts_updated',
+  LOGO_UPDATED: 'company.logo_updated',
+  LOGO_REMOVED: 'company.logo_removed',
 } as const;
 
 /** The audit target of a company route. */
@@ -194,6 +200,116 @@ export class CompanyService {
     if (company === null) throw new NotFoundException();
 
     return company;
+  }
+
+  /**
+   * Replaces every channel of a live company as one list, in the order the panel
+   * sent. The audit row records how many channels were written, never their
+   * values: the values already sit in the table.
+   */
+  async replaceContacts(
+    companyId: string,
+    contacts: readonly CompanyContactWire[],
+    actor: PolicySubject,
+    context: AccessPolicyContext,
+  ): Promise<CompanyRow> {
+    try {
+      const company = await this.prisma.$transaction(async (tx) => {
+        const changed = await this.repository.replaceContacts(
+          companyId,
+          contacts.map((contact, position) => ({ ...contact, position })),
+          actor.id,
+          tx,
+        );
+
+        if (changed === 0) return null;
+
+        await this.record(COMPANY_AUDIT_ACTIONS.CONTACTS_UPDATED, actor, companyId, context, tx, {
+          companyId,
+          count: contacts.length,
+        });
+
+        return this.repository.findActiveById(companyId, tx);
+      });
+
+      if (company === null) throw new NotFoundException();
+
+      return company;
+    } catch (error) {
+      throw this.mapWriteError(error);
+    }
+  }
+
+  /**
+   * Stores the one logo of a live company, replacing any previous picture. The
+   * digest of the bytes is the ETag the public route answers with, so a
+   * replaced logo is never served from a stale cache.
+   */
+  async replaceLogo(
+    companyId: string,
+    upload: CompanyLogoUpload,
+    actor: PolicySubject,
+    context: AccessPolicyContext,
+  ): Promise<CompanyRow> {
+    const logo = {
+      bytes: upload.bytes,
+      contentType: upload.contentType,
+      sizeBytes: upload.bytes.length,
+      sha256: createHash('sha256').update(upload.bytes).digest('hex'),
+    };
+
+    try {
+      const company = await this.prisma.$transaction(async (tx) => {
+        const changed = await this.repository.upsertLogo(companyId, logo, actor.id, tx);
+
+        if (changed === 0) return null;
+
+        await this.record(COMPANY_AUDIT_ACTIONS.LOGO_UPDATED, actor, companyId, context, tx, {
+          companyId,
+          contentType: logo.contentType,
+          sizeBytes: logo.sizeBytes,
+        });
+
+        return this.repository.findActiveById(companyId, tx);
+      });
+
+      if (company === null) throw new NotFoundException();
+
+      return company;
+    } catch (error) {
+      throw this.mapWriteError(error);
+    }
+  }
+
+  /**
+   * Drops the logo of a live company. A company that has none keeps its card
+   * and gets no audit row: a repeated removal changes nothing. A missing or
+   * retired company is the same generic 404 as every other write.
+   */
+  async clearLogo(
+    companyId: string,
+    actor: PolicySubject,
+    context: AccessPolicyContext,
+  ): Promise<CompanyRow> {
+    try {
+      const company = await this.prisma.$transaction(async (tx) => {
+        const removed = await this.repository.deleteLogo(companyId, actor.id, tx);
+
+        if (removed > 0) {
+          await this.record(COMPANY_AUDIT_ACTIONS.LOGO_REMOVED, actor, companyId, context, tx, {
+            companyId,
+          });
+        }
+
+        return this.repository.findActiveById(companyId, tx);
+      });
+
+      if (company === null) throw new NotFoundException();
+
+      return company;
+    } catch (error) {
+      throw this.mapWriteError(error);
+    }
   }
 
   /**

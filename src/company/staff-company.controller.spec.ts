@@ -42,6 +42,8 @@ const ROW: CompanyRow = {
   createdAt: new Date('2026-11-01T00:00:00.000Z'),
   updatedAt: new Date('2026-11-01T00:00:00.000Z'),
   deletedAt: null,
+  contacts: [],
+  logoUpdatedAt: null,
 };
 
 const VALID_BODY = {
@@ -58,8 +60,24 @@ const request = {
   ip: '203.0.113.9',
 } as unknown as AuthenticatedRequest;
 
-const ROUTES = ['list', 'get', 'create', 'update', 'remove'] as const;
-const WRITES = ['create', 'update', 'remove'] as const;
+const ROUTES = [
+  'list',
+  'get',
+  'create',
+  'update',
+  'remove',
+  'replaceContacts',
+  'replaceLogo',
+  'clearLogo',
+] as const;
+const WRITES = [
+  'create',
+  'update',
+  'remove',
+  'replaceContacts',
+  'replaceLogo',
+  'clearLogo',
+] as const;
 
 function createController() {
   const companies = {
@@ -68,6 +86,9 @@ function createController() {
     create: jest.fn(async () => ROW),
     update: jest.fn(async () => ROW),
     delete: jest.fn(async () => undefined),
+    replaceContacts: jest.fn(async () => ROW),
+    replaceLogo: jest.fn(async () => ROW),
+    clearLogo: jest.fn(async () => ROW),
   };
   const controller = new StaffCompanyController(companies as unknown as CompanyService);
 
@@ -150,6 +171,72 @@ describe('StaffCompanyController', () => {
 
     await expect(controller.remove({ id: ROW.id }, request)).resolves.toBeUndefined();
     expect(companies.delete).toHaveBeenCalledWith(
+      ROW.id,
+      { id: ACTOR_ID, role: Role.ADMIN },
+      { requestId: 'req-company', ip: '203.0.113.9' },
+    );
+  });
+
+  it('passes the parsed channels to the service in the order sent', async () => {
+    const { controller, companies } = createController();
+    const body = {
+      contacts: [
+        { kind: 'INSTAGRAM', label: 'Ofis', value: '@acme' },
+        { kind: 'PHONE', value: '+90 532 000 00 00' },
+      ],
+    };
+
+    await controller.replaceContacts({ id: ROW.id }, body, request);
+
+    expect(companies.replaceContacts).toHaveBeenCalledWith(
+      ROW.id,
+      [
+        { kind: 'INSTAGRAM', label: 'Ofis', value: '@acme' },
+        { kind: 'PHONE', label: null, value: '+90 532 000 00 00' },
+      ],
+      { id: ACTOR_ID, role: Role.ADMIN },
+      { requestId: 'req-company', ip: '203.0.113.9' },
+    );
+  });
+
+  it('refuses a channel value that would not become a working link', async () => {
+    const { controller, companies } = createController();
+
+    await expect(
+      controller.replaceContacts(
+        { id: ROW.id },
+        { contacts: [{ kind: 'INSTAGRAM', value: 'https://instagram.com/acme' }] },
+        request,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(companies.replaceContacts).not.toHaveBeenCalled();
+  });
+
+  it('reads the logo from the raw body and passes its detected type', async () => {
+    const { controller, companies } = createController();
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+    const uploadRequest = {
+      ...request,
+      body: bytes,
+      headers: { 'content-type': 'image/jpeg' },
+    } as unknown as AuthenticatedRequest;
+
+    await controller.replaceLogo({ id: ROW.id }, uploadRequest);
+
+    expect(companies.replaceLogo).toHaveBeenCalledWith(
+      ROW.id,
+      { bytes, contentType: 'image/jpeg' },
+      { id: ACTOR_ID, role: Role.ADMIN },
+      { requestId: 'req-company', ip: '203.0.113.9' },
+    );
+  });
+
+  it('clears the logo through the service', async () => {
+    const { controller, companies } = createController();
+
+    await controller.clearLogo({ id: ROW.id }, request);
+
+    expect(companies.clearLogo).toHaveBeenCalledWith(
       ROW.id,
       { id: ACTOR_ID, role: Role.ADMIN },
       { requestId: 'req-company', ip: '203.0.113.9' },

@@ -2,6 +2,14 @@ import { BadRequestException } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { z } from 'zod';
+import {
+  COMPANY_CONTACT_KINDS,
+  isValidContactValue,
+  MAX_COMPANY_CONTACTS,
+  MAX_CONTACT_LABEL_LENGTH,
+  MAX_CONTACT_VALUE_LENGTH,
+  type CompanyContactKindValue,
+} from './company-contacts';
 
 /**
  * The wire gate for the staff company profile routes.
@@ -221,4 +229,46 @@ export class CompanyListQueryDto {
 export class CompanyParamsDto {
   @IsUUID()
   id!: string;
+}
+
+/** One channel as the staff write sends it; the list order becomes `position`. */
+export interface CompanyContactWire {
+  readonly kind: CompanyContactKindValue;
+  readonly label: string | null;
+  readonly value: string;
+}
+
+/**
+ * One channel: the kind must be one the frontend knows how to link, the value
+ * must match that kind's pattern (the very gate the import script uses, so a
+ * channel that would print a dead link never reaches the table), and the
+ * optional label is plain text. `strictObject` refuses any undeclared key.
+ */
+const contactSchema = z
+  .strictObject({
+    kind: z.enum(COMPANY_CONTACT_KINDS),
+    label: plainText(MAX_CONTACT_LABEL_LENGTH).nullable().optional(),
+    value: z.string().trim().min(1).max(MAX_CONTACT_VALUE_LENGTH),
+  })
+  .superRefine((contact, context) => {
+    if (NOT_PLAIN_TEXT.test(contact.value) || !isValidContactValue(contact.kind, contact.value)) {
+      context.addIssue({ code: 'custom', path: ['value'], message: 'pattern' });
+    }
+  });
+
+/** `PUT /staff/companies/:id/contacts`: the complete list, in printed order. */
+export const companyContactsSchema = z.strictObject({
+  contacts: z.array(contactSchema).max(MAX_COMPANY_CONTACTS),
+});
+
+export function parseCompanyContacts(body: unknown): CompanyContactWire[] {
+  const parsed = companyContactsSchema.safeParse(body);
+
+  if (!parsed.success) throw new BadRequestException();
+
+  return parsed.data.contacts.map((contact) => ({
+    kind: contact.kind,
+    label: contact.label ?? null,
+    value: contact.value,
+  }));
 }

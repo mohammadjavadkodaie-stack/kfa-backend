@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   COMPANY_KINDS,
   createCompanySchema,
+  parseCompanyContacts,
   isPublicHttpsUrl,
   MAX_DESCRIPTION_LENGTH,
   parseCreateCompany,
@@ -183,6 +184,57 @@ describe('company DTO', () => {
       expect(updateCompanySchema.safeParse({ mersisNumber: '123' }).success).toBe(false);
       expect(updateCompanySchema.safeParse({ websiteUrl: 'http://ornek.org' }).success).toBe(false);
       expect(updateCompanySchema.safeParse({ displayName: '<b>x</b>' }).success).toBe(false);
+    });
+  });
+
+  describe('contacts', () => {
+    it('accepts each known channel with an optional label and trims the value', () => {
+      expect(
+        parseCompanyContacts({
+          contacts: [
+            { kind: 'INSTAGRAM', label: 'Ofis', value: '  @acme  ' },
+            { kind: 'WHATSAPP', value: '+90 532 000 00 00' },
+          ],
+        }),
+      ).toEqual([
+        { kind: 'INSTAGRAM', label: 'Ofis', value: '@acme' },
+        { kind: 'WHATSAPP', label: null, value: '+90 532 000 00 00' },
+      ]);
+    });
+
+    it('accepts an empty list: it clears every channel of the company', () => {
+      expect(parseCompanyContacts({ contacts: [] })).toEqual([]);
+    });
+
+    it('refuses a value that does not match its kind, so no dead link is stored', () => {
+      for (const contact of [
+        { kind: 'INSTAGRAM', value: 'https://instagram.com/acme' },
+        { kind: 'EMAIL', value: 'not-an-email' },
+        { kind: 'LINKEDIN', value: '@acme' },
+        { kind: 'PHONE', value: '<script>' },
+      ]) {
+        expect(() => parseCompanyContacts({ contacts: [contact] })).toThrow(BadRequestException);
+      }
+    });
+
+    it('refuses an unknown kind, an undeclared key, a bad label and too many rows', () => {
+      expect(() =>
+        parseCompanyContacts({ contacts: [{ kind: 'TIKTOK', value: '@acme' }] }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        parseCompanyContacts({ contacts: [{ kind: 'INSTAGRAM', value: '@acme', id: 'x' }] }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        parseCompanyContacts({ contacts: [{ kind: 'INSTAGRAM', label: '<b>', value: '@acme' }] }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        parseCompanyContacts({
+          contacts: Array.from({ length: 21 }, () => ({ kind: 'INSTAGRAM', value: '@acme' })),
+        }),
+      ).toThrow(BadRequestException);
+      expect(() => parseCompanyContacts({ contacts: [], extra: true })).toThrow(
+        BadRequestException,
+      );
     });
   });
 });
