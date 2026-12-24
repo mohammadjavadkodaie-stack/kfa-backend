@@ -23,3 +23,21 @@ export const PUBLIC_COMPANY_READ_LIMITS = [
   { limit: 120, windowSeconds: 60 },
   { limit: 1_200, windowSeconds: 3_600 },
 ] as const;
+
+/**
+ * The logo picture has its own budget: a list page loads one picture per card,
+ * so it must not eat the budget of the JSON reads, and a flood of image requests
+ * must not close the cards.
+ */
+export const PUBLIC_COMPANY_LOGO_RATE_LIMIT_SCOPE = 'public-company-logo';
+
+export const PUBLIC_COMPANY_LOGO_LIMITS = [
+  { limit: 240, windowSeconds: 60 },
+  { limit: 2_400, windowSeconds: 3_600 },
+] as const;
+
+/**
+ * How long a proxy may keep one logo. Longer than the JSON: a logo changes
+ * rarely, and the ETag below makes a replaced picture take effect at once.
+ */
+export const PUBLIC_COMPANY_LOGO_CACHE_SECONDS = 3_600;

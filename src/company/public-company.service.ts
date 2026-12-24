@@ -1,7 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { CompanyContactView } from './company-contacts';
 import { isPublicCompanySlug, type PublicCompanyQuery } from './public-company.dto';
 import {
   PUBLIC_COMPANY_REPOSITORY,
+  type PublicCompanyLogoRow,
   type PublicCompanyRepository,
   type PublicCompanyRow,
 } from './public-company.repository';
@@ -12,6 +14,9 @@ import {
  */
 export const PUBLIC_COMPANY_CACHE_SECONDS = 30;
 
+/** Where the logo of a company is served from; the page prefixes the API base. */
+export const COMPANY_LOGO_PATH_PREFIX = '/public/companies';
+
 /** One public company card, exactly as it leaves the API. */
 export interface PublicCompanyItem {
   readonly slug: string;
@@ -20,6 +25,10 @@ export interface PublicCompanyItem {
   readonly kind: PublicCompanyRow['kind'];
   readonly description: string | null;
   readonly websiteUrl: string | null;
+  /** The public channels in their printed order; website stays in `websiteUrl`. */
+  readonly contacts: readonly CompanyContactView[];
+  /** Path on this API, or `null` while no logo is stored. */
+  readonly logoUrl: string | null;
 }
 
 export interface PublicCompanyPage {
@@ -41,6 +50,12 @@ function toItem(row: PublicCompanyRow): PublicCompanyItem {
     kind: row.kind,
     description: row.description,
     websiteUrl: row.websiteUrl,
+    contacts: row.contacts.map((contact) => ({
+      kind: contact.kind,
+      label: contact.label,
+      value: contact.value,
+    })),
+    logoUrl: row.hasLogo ? `${COMPANY_LOGO_PATH_PREFIX}/${row.slug}/logo` : null,
   };
 }
 
@@ -84,5 +99,16 @@ export class PublicCompanyService {
     if (row === null) throw new NotFoundException();
 
     return toItem(row);
+  }
+
+  /**
+   * The logo bytes of one live company. A malformed slug, a missing picture and
+   * a retired company all answer `null`, which the route serves as one generic
+   * 404: asking never tells the two apart.
+   */
+  async image(slug: string): Promise<PublicCompanyLogoRow | null> {
+    if (!isPublicCompanySlug(slug)) return null;
+
+    return this.repository.findLogoBySlug(slug);
   }
 }

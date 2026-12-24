@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Param, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
@@ -6,6 +6,9 @@ import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { parsePublicCompanyQuery } from './public-company.dto';
 import {
+  PUBLIC_COMPANY_LOGO_CACHE_SECONDS,
+  PUBLIC_COMPANY_LOGO_LIMITS,
+  PUBLIC_COMPANY_LOGO_RATE_LIMIT_SCOPE,
   PUBLIC_COMPANY_LIST_LIMITS,
   PUBLIC_COMPANY_LIST_RATE_LIMIT_SCOPE,
   PUBLIC_COMPANY_READ_LIMITS,
@@ -23,6 +26,7 @@ import {
  *
  * - `GET /public/companies?limit=&cursor=&kind=` returns one page by slug;
  * - `GET /public/companies/:slug` returns one company card.
+ * - `GET /public/companies/:slug/logo` serves the logo picture of one company.
  *
  * Both routes are marked `@Public()` explicitly: the guard's default is deny, so
  * nothing becomes reachable by accident. Neither takes a caller identity, so
@@ -82,6 +86,56 @@ export class PublicCompanyController {
     this.harden(response);
 
     return this.companies.read(slug);
+  }
+
+  @Public()
+  @Get(':slug/logo')
+  async logo(
+    @Param('slug') slug: string,
+    @Req() request: Request,
+    @Res() response: Response,
+  ): Promise<void> {
+    // The headers come first, so a refusal and a picture differ in nothing but
+    // the status and the body.
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const refusal = await this.refuse(
+      PUBLIC_COMPANY_LOGO_RATE_LIMIT_SCOPE,
+      PUBLIC_COMPANY_LOGO_LIMITS,
+      request,
+      response,
+    );
+
+    if (refusal !== null) {
+      response.json(refusal);
+      return;
+    }
+
+    const image = await this.companies.image(slug);
+
+    if (image === null) {
+      response.status(HttpStatus.NOT_FOUND).end();
+      return;
+    }
+
+    // A replaced logo changes its digest, so the old copy is refused by the
+    // ETag while the CDN still answers most requests from cache.
+    const etag = `"${image.sha256}"`;
+    response.setHeader('ETag', etag);
+    response.setHeader(
+      'Cache-Control',
+      `public, max-age=${PUBLIC_COMPANY_LOGO_CACHE_SECONDS}, must-revalidate`,
+    );
+
+    if (request.headers['if-none-match'] === etag) {
+      response.status(HttpStatus.NOT_MODIFIED).end();
+      return;
+    }
+
+    response.setHeader('Content-Type', image.contentType);
+    response.setHeader('Content-Length', String(image.bytes.length));
+    response.status(HttpStatus.OK);
+    response.end(image.bytes);
   }
 
   /** Consumes the per-address budget; the caller's id is not known here. */

@@ -678,10 +678,59 @@ model Company {
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   /// Soft delete: set once, never cleared. NULL means the company is live.
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  contacts    CompanyContact[]
+  logo        CompanyLogo?
 
   /// The staff list is newest first and pages by (createdAt, id).
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("companies")
+}
+
+enum CompanyContactKind {
+  INSTAGRAM
+  TELEGRAM
+  EMAIL
+  WHATSAPP
+  PHONE
+  FACEBOOK
+  LINKEDIN
+}
+
+/// One public contact channel of a company (stage 25).
+///
+/// A company has as many channels as it has - three Facebook pages, two phone
+/// numbers - so they live in rows instead of columns. `value` is the handle,
+/// the address or the number exactly as the card prints it; `label` is the
+/// optional line that says whose channel it is ("President: Salvatore Tiso"),
+/// which is what tells a reader what they are about to open.
+model CompanyContact {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String             @map("company_id") @db.Uuid
+  kind      CompanyContactKind
+  label     String?            @db.VarChar(120)
+  value     String             @db.VarChar(300)
+  position  Int                @default(0)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  /// The public read walks one company's channels in their printed order.
+  @@index([companyId, position])
+  @@map("company_contacts")
+}
+
+/// The logo of a company: one picture per company, in its own table so the
+/// list of companies never carries the bytes with it.
+model CompanyLogo {
+  companyId   String    @id @map("company_id") @db.Uuid
+  bytes       Bytes
+  contentType String    @map("content_type") @db.VarChar(32)
+  sizeBytes   Int       @map("size_bytes")
+  sha256      String    @db.Char(64)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_logos")
 }
 
 /// The one global switch that can lock the whole site (Stage 12.4b).

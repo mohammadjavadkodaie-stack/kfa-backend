@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "seed:demo": "node dist/scripts/seed-demo-content.js"
+    "seed:demo": "node dist/scripts/seed-demo-content.js",
+    "sponsors:import": "node dist/scripts/import-sponsors.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1161.0",

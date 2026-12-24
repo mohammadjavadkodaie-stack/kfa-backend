@@ -1,7 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import type { CompanyKind } from '@prisma/client';
 import type { PublicCompanyQuery } from './public-company.dto';
-import type { PublicCompanyRepository, PublicCompanyRow } from './public-company.repository';
+import type {
+  PublicCompanyLogoRow,
+  PublicCompanyRepository,
+  PublicCompanyRow,
+} from './public-company.repository';
 import { PublicCompanyService } from './public-company.service';
 
 /**
@@ -47,6 +51,8 @@ function row(slug: string, kind: CompanyKind = 'ORGANIZER'): FakeRow {
     kind,
     description: null,
     websiteUrl: null,
+    contacts: [],
+    hasLogo: false,
   };
 }
 
@@ -59,6 +65,7 @@ class FakePublicCompanies implements PublicCompanyRepository {
     kind: CompanyKind | undefined;
   }[] = [];
   readonly readCalls: string[] = [];
+  readonly logos = new Map<string, PublicCompanyLogoRow>();
 
   seed(row: FakeRow, deleted = false): void {
     this.rows.set(row.slug, row);
@@ -91,6 +98,12 @@ class FakePublicCompanies implements PublicCompanyRepository {
     const row = this.rows.get(slug);
 
     return row === undefined || this.retired.has(slug) ? null : row;
+  }
+
+  async findLogoBySlug(slug: string): Promise<PublicCompanyLogoRow | null> {
+    if (this.retired.has(slug)) return null;
+
+    return this.logos.get(slug) ?? null;
   }
 }
 
@@ -149,7 +162,7 @@ describe('PublicCompanyService', () => {
     ]);
   });
 
-  it('returns exactly the six public fields even when the row carries every staff column', async () => {
+  it('returns exactly the public fields even when the row carries every staff column', async () => {
     const { service, repository } = createService();
 
     repository.seed({
@@ -193,7 +206,16 @@ describe('PublicCompanyService', () => {
       expect(serialized).not.toContain(forbidden);
     }
 
-    const expectedKeys = ['country', 'description', 'displayName', 'kind', 'slug', 'websiteUrl'];
+    const expectedKeys = [
+      'contacts',
+      'country',
+      'description',
+      'displayName',
+      'kind',
+      'logoUrl',
+      'slug',
+      'websiteUrl',
+    ];
 
     expect(Object.keys(item).sort()).toEqual(expectedKeys);
     expect(Object.keys(page.items[0] ?? {}).sort()).toEqual(expectedKeys);
@@ -204,6 +226,8 @@ describe('PublicCompanyService', () => {
       kind: 'SPONSOR',
       description: 'We build sounding rockets.',
       websiteUrl: 'https://acme.example',
+      contacts: [],
+      logoUrl: null,
     });
   });
 
@@ -255,5 +279,44 @@ describe('PublicCompanyService', () => {
 
     // A malformed slug never reaches the table.
     expect(repository.readCalls).toEqual(['missing-co', 'retired-co']);
+  });
+
+  it('sends the channels in order and the logo path only when a logo is stored', async () => {
+    const { service, repository } = createService();
+
+    repository.seed({
+      ...row('acme-rockets', 'SPONSOR'),
+      contacts: [
+        { kind: 'INSTAGRAM', label: null, value: '@acme' },
+        { kind: 'WHATSAPP', label: 'Sales desk', value: '+90 532 000 00 00' },
+      ],
+      hasLogo: true,
+    });
+
+    const item = await service.read('acme-rockets');
+
+    expect(item.contacts).toEqual([
+      { kind: 'INSTAGRAM', label: null, value: '@acme' },
+      { kind: 'WHATSAPP', label: 'Sales desk', value: '+90 532 000 00 00' },
+    ]);
+    expect(item.logoUrl).toBe('/public/companies/acme-rockets/logo');
+  });
+
+  it('reads the logo bytes of a live company and nothing for an unknown slug', async () => {
+    const { service, repository } = createService();
+    const logo = {
+      bytes: Buffer.from([1, 2, 3]),
+      contentType: 'image/jpeg',
+      sha256: 'a'.repeat(64),
+      sizeBytes: 3,
+    };
+
+    repository.seed(row('acme-rockets'));
+    repository.logos.set('acme-rockets', logo);
+
+    await expect(service.image('acme-rockets')).resolves.toEqual(logo);
+    // A malformed slug never reaches the table.
+    await expect(service.image('Not A Slug')).resolves.toBeNull();
+    await expect(service.image('missing-co')).resolves.toBeNull();
   });
 });

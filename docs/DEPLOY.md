@@ -67,6 +67,22 @@ What the command guarantees:
 - The standings are recomputed from the seeded results with the same rule the API uses, so the points, the ranks and the resumes agree with the database.
 - It writes only the demo rows: the events are six fixed ids, the stats row is the singleton the migration created, and the champion is the same one slot the panel writes.
 
+### Sponsor companies (stage 25, optional)
+
+The five sponsor companies and their contact channels and logos are written by their own import script, separate from the demo seed:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec backend node dist/scripts/import-sponsors.js --confirm
+```
+
+What the command guarantees:
+
+- Without `--confirm` it prints usage and exits 2 without touching the database.
+- Safe to re-run: every company is found by its immutable slug, its channels are replaced as one list and its logo is upserted, so a second run changes nothing twice.
+- Each channel value is checked against its kind's pattern (handle, address, international number) before a row is written; a value that would not become a working link fails the whole run.
+- It retires the six placeholder partners of the demo seed (`deleted_at`), keeping the rows for the trail, and never deletes a row.
+- The logo is served at `GET /public/companies/:slug/logo` with an ETag and an hour-long public lifetime; the company payload carries `logoUrl` and `contacts`.
+
 ## Updates and rollback
 
 ```sh

@@ -7,6 +7,7 @@ import { STEP_UP_REQUIRED_KEY } from '../auth/totp/step-up.guard';
 import { IS_PUBLIC_KEY } from '../common/decorators/public.decorator';
 import type { RateLimitService } from '../rate-limit/rate-limit.service';
 import { PublicCompanyController } from './public-company.controller';
+import type { PublicCompanyLogoRow } from './public-company.repository';
 import type { PublicCompanyQuery } from './public-company.dto';
 import {
   PUBLIC_COMPANY_LIST_LIMITS,
@@ -47,6 +48,22 @@ class RecordingResponse {
     this.statusCode = code;
     return this;
   }
+
+  /** The JSON refusal the shared limiter writes through this surface. */
+  jsonBody: unknown = undefined;
+  json(body: unknown): this {
+    this.jsonBody = body;
+    return this;
+  }
+
+  /** The bytes (or nothing) the handler ended the response with. */
+  sent: unknown = undefined;
+  ended = false;
+  end(body?: unknown): this {
+    this.sent = body;
+    this.ended = true;
+    return this;
+  }
 }
 
 function createRequest(overrides: Record<string, unknown> = {}): Request {
@@ -71,8 +88,12 @@ class FakePublicCompanyService {
     kind: 'SPONSOR',
     description: null,
     websiteUrl: null,
+    contacts: [],
+    logoUrl: null,
   };
   failure: unknown = null;
+  logo: PublicCompanyLogoRow | null = null;
+  readonly logoCalls: string[] = [];
 
   async list(query: PublicCompanyQuery): Promise<PublicCompanyPage> {
     this.lists.push(query);
@@ -88,6 +109,12 @@ class FakePublicCompanyService {
     if (this.failure !== null) throw this.failure;
 
     return this.item;
+  }
+
+  async image(slug: string): Promise<PublicCompanyLogoRow | null> {
+    this.logoCalls.push(slug);
+
+    return this.logo;
   }
 }
 
@@ -171,7 +198,93 @@ async function callRead(
   }
 }
 
+async function callLogo(
+  controller: PublicCompanyController,
+  slug: string = SLUG,
+  request: Request = createRequest(),
+): Promise<RecordingResponse> {
+  const response = new RecordingResponse();
+
+  await controller.logo(slug, request, response as unknown as Response);
+
+  return response;
+}
+
 describe('PublicCompanyController', () => {
+  describe('the logo route', () => {
+    const SHA = 'a'.repeat(64);
+
+    function logoRow() {
+      return {
+        bytes: Buffer.from([1, 2, 3]),
+        contentType: 'image/jpeg',
+        sha256: SHA,
+        sizeBytes: 3,
+      };
+    }
+
+    it('serves the picture with an ETag and a long public lifetime', async () => {
+      const { controller, companies } = createController();
+      companies.logo = logoRow();
+
+      const response = await callLogo(controller);
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/jpeg');
+      expect(response.headers.get('content-length')).toBe('3');
+      expect(response.headers.get('etag')).toBe(`"${SHA}"`);
+      expect(response.headers.get('cache-control')).toBe('public, max-age=3600, must-revalidate');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.sent).toEqual(logoRow().bytes);
+      expect(companies.logoCalls).toEqual([SLUG]);
+    });
+
+    it('answers 304 when the browser already holds that picture', async () => {
+      const { controller, companies } = createController();
+      companies.logo = logoRow();
+
+      const response = await callLogo(
+        controller,
+        SLUG,
+        createRequest({ headers: { 'if-none-match': `"${SHA}"` } }),
+      );
+
+      expect(response.statusCode).toBe(304);
+      expect(response.ended).toBe(true);
+      expect(response.sent).toBeUndefined();
+      expect(response.headers.has('content-type')).toBe(false);
+    });
+
+    it('answers the generic 404 for a missing logo, with no cache header', async () => {
+      const { controller, companies } = createController();
+      companies.logo = null;
+
+      const response = await callLogo(controller);
+
+      expect(response.statusCode).toBe(404);
+      expect(response.ended).toBe(true);
+      expect(response.headers.has('cache-control')).toBe(false);
+    });
+
+    it('refuses the 241st picture request in a minute on its own budget', async () => {
+      const { controller, companies, rateLimit } = createController();
+      companies.logo = logoRow();
+      rateLimit.seed('public-company-logo', IP, 60, 240);
+
+      const response = await callLogo(controller);
+
+      expect(response.statusCode).toBe(429);
+      expect(response.headers.get('retry-after')).toBe('60');
+      expect(response.jsonBody).toEqual({
+        statusCode: 429,
+        message: 'Too Many Requests',
+        requestId: REQUEST_ID,
+      });
+      expect(companies.logoCalls).toEqual([]);
+      expect(response.headers.has('cache-control')).toBe(false);
+    });
+  });
+
   describe('the list route', () => {
     it('serves a page with the short public cache headers', async () => {
       const { controller, companies } = createController();
@@ -344,6 +457,15 @@ describe('PublicCompanyController', () => {
       expect(Reflect.getMetadata(ROLES_KEY, handler)).toBeUndefined();
       expect(Reflect.getMetadata(AUTHENTICATED_KEY, handler)).toBeUndefined();
       expect(Reflect.getMetadata(STEP_UP_REQUIRED_KEY, handler)).toBeUndefined();
+    });
+
+    it('exposes the logo as an explicit public GET by slug', () => {
+      const handler = PublicCompanyController.prototype.logo;
+
+      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.GET);
+      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(':slug/logo');
+      expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toBeUndefined();
     });
 
     it('exposes the single read as an explicit public GET by slug', () => {
