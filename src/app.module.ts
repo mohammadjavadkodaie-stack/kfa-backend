@@ -4,6 +4,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { LoggerModule } from 'nestjs-pino';
 import { AdminUsersModule } from './admin/admin-users.module';
+import { ArchiveModule } from './archive/archive.module';
 import { AthleteModule } from './athlete/athlete.module';
 import { AthleteMediaModule } from './athlete/media/media.module';
 import { AuditModule } from './audit/audit.module';
@@ -62,6 +63,7 @@ import { VideoReviewModule } from './staff-video-review/video-review.module';
     SupportModule,
     LiveModule,
     HeroModule,
+    ArchiveModule,
     SeasonChampionModule,
     MembershipModule,
     PublicContentModule,

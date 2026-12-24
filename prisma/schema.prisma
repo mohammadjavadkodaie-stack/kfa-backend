@@ -1003,6 +1003,27 @@ model LiveStream {
   @@map("live_stream")
 }
 
+/// One archived broadcast (Stage 27): a past bout or event kept as a YouTube
+/// video. The row stores the eleven character id only, so the page builds the
+/// frame address itself and a pasted link can never smuggle another host in.
+/// `eventDate` is the day of the bout and orders the public list, newest first.
+model ArchiveVideo {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Eleven URL-safe characters; unique, so the same video cannot be filed twice.
+  videoId     String   @unique @map("video_id") @db.VarChar(11)
+  title       String   @db.VarChar(160)
+  description String?  @db.VarChar(2000)
+  eventDate   DateTime @map("event_date") @db.Date
+  /// Attribution only, like `AuditLog.actorId`: no foreign key on purpose.
+  createdById String   @map("created_by_id") @db.Uuid
+  updatedById String   @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([eventDate(sort: Desc), id(sort: Desc)])
+  @@map("archive_videos")
+}
+
 enum CompetitionPeriodStatus {
   OPEN
   CLOSED
