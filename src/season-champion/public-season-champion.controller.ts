@@ -1,10 +1,11 @@
-import { Controller, Get, Req, Res } from '@nestjs/common';
+import { Controller, Get, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { parsePublicLocaleQuery } from '../translations/translations.dto';
 import {
   PUBLIC_CHAMPION_CACHE_SECONDS,
   PUBLIC_CHAMPION_LIMITS,
@@ -34,9 +35,13 @@ export class PublicSeasonChampionController {
   @Public()
   @Get()
   async read(
+    @Query() query: unknown,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ champion: PublicSeasonChampionView | null } | ErrorResponseBody> {
+    // Parsed first: an unknown language is a 400 and costs no budget (stage 33).
+    const { locale } = parsePublicLocaleQuery(query);
+
     const refusal = await refuseWhenOverLimit(
       this.rateLimit,
       PUBLIC_CHAMPION_RATE_LIMIT_SCOPE,
@@ -52,6 +57,6 @@ export class PublicSeasonChampionController {
     response.setHeader('Cache-Control', `public, max-age=${PUBLIC_CHAMPION_CACHE_SECONDS}`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
 
-    return { champion: await this.champion.publicChampion() };
+    return { champion: await this.champion.publicChampion(locale) };
   }
 }

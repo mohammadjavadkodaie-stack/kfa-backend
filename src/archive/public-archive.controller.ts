@@ -6,7 +6,7 @@ import { getRequestId } from '../common/middleware/request-id.middleware';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { YoutubeService } from '../youtube/youtube.service';
-import { parsePublicArchiveQuery } from './archive.dto';
+import { parsePublicArchiveQuery, parsePublicArchiveReadQuery } from './archive.dto';
 import {
   PUBLIC_ARCHIVE_CACHE_SECONDS,
   PUBLIC_ARCHIVE_LIST_LIMITS,
@@ -79,9 +79,13 @@ export class PublicArchiveController {
   @Get(':id')
   async read(
     @Param('id') id: string,
+    @Query() query: unknown,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PublicArchiveItem | ErrorResponseBody> {
+    // Parsed first: an unknown language is a 400 and costs no budget (stage 33).
+    const { locale } = parsePublicArchiveReadQuery(query);
+
     const refusal = await this.refuse(
       PUBLIC_ARCHIVE_READ_RATE_LIMIT_SCOPE,
       PUBLIC_ARCHIVE_READ_LIMITS,
@@ -93,7 +97,7 @@ export class PublicArchiveController {
 
     this.harden(response);
 
-    return this.archive.read(id);
+    return this.archive.read(id, locale);
   }
 
   /** Consumes the per-address budget; the caller's id is not known here. */

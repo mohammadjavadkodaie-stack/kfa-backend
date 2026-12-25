@@ -12,8 +12,13 @@ import { AthleteResumeService } from './athlete-resume.service';
 const ID = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-12-12T10:00:00.000Z');
 
+let nextResultId = 0;
+
 function result(overrides: Partial<ResumeResult> = {}): ResumeResult {
+  nextResultId += 1;
+
   return {
+    id: `22222222-2222-4222-8222-2222222222${String(nextResultId).padStart(2, '0')}`,
     eventName: 'National Championship',
     eventDate: new Date('2026-05-01T00:00:00.000Z'),
     points: 100,

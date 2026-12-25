@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { z } from 'zod';
 import { parseYoutubeVideoId } from '../live/live.dto';
+import { SITE_LANGUAGES } from '../translations/translations.constants';
 
 /**
  * The wire gate of the archive routes (stage 27).
@@ -144,9 +145,24 @@ export const publicArchiveQuerySchema = z.strictObject({
     .default(DEFAULT_ARCHIVE_PAGE_SIZE),
   /** The `id` of the last video of the previous page. */
   cursor: z.uuid().optional(),
+  /** Stage 33: the reader's language; Persian when absent. */
+  locale: z.enum(SITE_LANGUAGES).default('fa'),
 });
 
 export type PublicArchiveQuery = z.infer<typeof publicArchiveQuerySchema>;
+
+/** `GET /public/archive/:id?locale=`: the one video read takes the language alone. */
+export const publicArchiveReadQuerySchema = z.strictObject({
+  locale: z.enum(SITE_LANGUAGES).default('fa'),
+});
+
+export function parsePublicArchiveReadQuery(query: unknown): { locale: 'fa' | 'en' | 'tr' | 'ar' } {
+  const parsed = publicArchiveReadQuerySchema.safeParse(query ?? {});
+
+  if (!parsed.success) throw new BadRequestException();
+
+  return parsed.data;
+}
 
 export function parsePublicArchiveQuery(query: unknown): PublicArchiveQuery {
   const parsed = publicArchiveQuerySchema.safeParse(query ?? {});

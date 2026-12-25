@@ -122,8 +122,10 @@ describe('archive DTO', () => {
 
   describe('public query and path', () => {
     it('defaults the page to twenty and caps it at fifty', () => {
-      expect(parsePublicArchiveQuery({})).toEqual({ limit: 20 });
-      expect(parsePublicArchiveQuery({ limit: '50' })).toEqual({ limit: 50 });
+      expect(parsePublicArchiveQuery({})).toEqual({ limit: 20, locale: 'fa' });
+      expect(parsePublicArchiveQuery({ limit: '50' })).toEqual({ limit: 50, locale: 'fa' });
+      expect(parsePublicArchiveQuery({ locale: 'en' })).toEqual({ limit: 20, locale: 'en' });
+      expect(() => parsePublicArchiveQuery({ locale: 'de' })).toThrow(BadRequestException);
       expect(() => parsePublicArchiveQuery({ limit: '0' })).toThrow(BadRequestException);
       expect(() => parsePublicArchiveQuery({ limit: '51' })).toThrow(BadRequestException);
       expect(() => parsePublicArchiveQuery({ page: '2' })).toThrow(BadRequestException);
@@ -132,7 +134,11 @@ describe('archive DTO', () => {
     it('takes a uuid cursor and nothing else', () => {
       const id = '33333333-3333-4333-8333-333333333333';
 
-      expect(parsePublicArchiveQuery({ cursor: id })).toEqual({ limit: 20, cursor: id });
+      expect(parsePublicArchiveQuery({ cursor: id })).toEqual({
+        limit: 20,
+        cursor: id,
+        locale: 'fa',
+      });
       expect(publicArchiveQuerySchema.safeParse({ cursor: 'abc' }).success).toBe(false);
     });
 

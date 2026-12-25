@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Req, Res } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 import { Public } from '../../common/decorators/public.decorator';
@@ -7,6 +7,7 @@ import { refuseWhenOverLimit } from '../../documents/view/view-link-limits';
 import { RateLimitService } from '../../rate-limit/rate-limit.service';
 import { parseAthleteProfileId } from './athlete-resume.dto';
 import { AthleteResumeService, type AthleteResumeView } from './athlete-resume.service';
+import { parsePublicLocaleQuery } from '../../translations/translations.dto';
 
 /** Per-address budget of the public resume; a page view is one request. */
 export const PUBLIC_RESUME_RATE_LIMIT_SCOPE = 'public-athlete-resume';
@@ -37,9 +38,13 @@ export class PublicAthleteResumeController {
   @Get(':athleteProfileId')
   async read(
     @Param('athleteProfileId') athleteProfileId: string,
+    @Query() query: unknown,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AthleteResumeView | ErrorResponseBody> {
+    // Parsed first: a malformed locale is a 400 and costs no budget (stage 33).
+    const { locale } = parsePublicLocaleQuery(query);
+
     const refusal = await refuseWhenOverLimit(
       this.rateLimit,
       PUBLIC_RESUME_RATE_LIMIT_SCOPE,
@@ -51,7 +56,7 @@ export class PublicAthleteResumeController {
 
     if (refusal !== null) return refusal;
 
-    const view = await this.resume.read(parseAthleteProfileId(athleteProfileId));
+    const view = await this.resume.read(parseAthleteProfileId(athleteProfileId), locale);
 
     // Set only after the limiter agreed and the profile was found, so a 404 or a
     // 429 never becomes cacheable.

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { z } from 'zod';
+import { SITE_LANGUAGES } from '../translations/translations.constants';
 import { COMPANY_KINDS, DEFAULT_COMPANY_PAGE_SIZE, MAX_COMPANY_PAGE_SIZE } from './company.dto';
 
 /**
@@ -28,9 +29,26 @@ export const publicCompanyQuerySchema = z.strictObject({
   /** The `slug` of the last company of the previous page. */
   cursor: z.string().regex(PUBLIC_COMPANY_SLUG_PATTERN).optional(),
   kind: z.enum(COMPANY_KINDS).optional(),
+  /** Stage 33: the reader's language; Persian when absent. */
+  locale: z.enum(SITE_LANGUAGES).default('fa'),
 });
 
 export type PublicCompanyQuery = z.infer<typeof publicCompanyQuerySchema>;
+
+/** `GET /public/companies/:slug?locale=`: the one card read takes the language alone. */
+export const publicCompanyReadQuerySchema = z.strictObject({
+  locale: z.enum(SITE_LANGUAGES).default('fa'),
+});
+
+export function parsePublicCompanyReadQuery(query: unknown): {
+  locale: 'fa' | 'en' | 'tr' | 'ar';
+} {
+  const parsed = publicCompanyReadQuerySchema.safeParse(query ?? {});
+
+  if (!parsed.success) throw new BadRequestException();
+
+  return parsed.data;
+}
 
 export function parsePublicCompanyQuery(query: unknown): PublicCompanyQuery {
   const parsed = publicCompanyQuerySchema.safeParse(query ?? {});

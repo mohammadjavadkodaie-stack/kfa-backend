@@ -14,6 +14,11 @@ import { AuditService } from '../audit/audit.service';
 import type { PolicySubject } from '../auth/policy/access-policy';
 import type { AccessPolicyContext } from '../auth/policy/access-policy.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  SEASON_CHAMPION_ENTITY_ID,
+  type SiteLanguage,
+} from '../translations/translations.constants';
+import { TranslationsService } from '../translations/translations.service';
 import { CHAMPION_SEARCH_LIMIT } from './season-champion.constants';
 import type { ChampionSaveInput } from './season-champion.dto';
 import {
@@ -140,16 +145,32 @@ export class SeasonChampionService {
     private readonly audit: AuditService,
     private readonly prisma: PrismaService,
     @Optional() private readonly logger?: PinoLogger,
+    /** Optional so a deployment without the translations module still reads. */
+    @Optional() private readonly translations?: TranslationsService,
   ) {}
 
-  /** The card the home page shows, or `null` when there is none to show. */
-  async publicChampion(): Promise<PublicSeasonChampionView | null> {
+  /**
+   * The card the home page shows, or `null` when there is none to show.
+   *
+   * Stage 33: the headline is printed in the reader's language when the panel
+   * translated it, in Persian otherwise.
+   */
+  async publicChampion(locale: SiteLanguage = 'fa'): Promise<PublicSeasonChampionView | null> {
     const record = await this.repository.read();
 
     if (record === null || !record.enabled) return null;
     if (record.profile.reviewStatus !== 'APPROVED') return null;
 
-    return toPublicView(record);
+    const view = toPublicView(record);
+
+    if (this.translations === undefined || locale === 'fa') return view;
+
+    return this.translations.localizeRow(
+      'season_champion',
+      view,
+      SEASON_CHAMPION_ENTITY_ID,
+      locale,
+    );
   }
 
   /** The panel's answer: the row even while hidden or waiting for a review. */

@@ -190,7 +190,7 @@ async function callRead(
   const response = new RecordingResponse();
 
   try {
-    const body = await controller.read(slug, request, response as unknown as Response);
+    const body = await controller.read(slug, {}, request, response as unknown as Response);
 
     return { response, body, error: null };
   } catch (error) {
@@ -305,7 +305,10 @@ describe('PublicCompanyController', () => {
       await callList(controller);
       await callList(controller, { limit: '7', cursor: SLUG, kind: 'SPONSOR' });
 
-      expect(companies.lists).toEqual([{ limit: 20 }, { limit: 7, cursor: SLUG, kind: 'SPONSOR' }]);
+      expect(companies.lists).toEqual([
+        { limit: 20, locale: 'fa' },
+        { limit: 7, cursor: SLUG, kind: 'SPONSOR', locale: 'fa' },
+      ]);
     });
 
     it('answers the generic 400 for every bad query, before any counter', async () => {

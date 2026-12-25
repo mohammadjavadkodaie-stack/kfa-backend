@@ -14,11 +14,19 @@ export const ATHLETE_RESUME_REPOSITORY = Symbol('ATHLETE_RESUME_REPOSITORY');
 
 /** One stored result, as the resume lists it. */
 export interface ResumeResult {
+  /** The row id: a translation hangs on it (stage 33). */
+  readonly id: string;
   readonly eventName: string;
   readonly eventDate: Date;
   readonly points: number;
   readonly placement: number | null;
   readonly weightClass: WeightClass | null;
+}
+
+/** One stored highlight line; the id is where its translation hangs (stage 33). */
+export interface ResumeHighlight {
+  readonly id: string;
+  readonly text: string;
 }
 
 /** Everything the endpoint needs about one profile. */
@@ -41,7 +49,7 @@ export interface ResumeRecord {
   /** Stage 31: the approved main photo of the profile, or null without one. */
   readonly photoId: string | null;
   /** Stage 31: the resume lines that are not results, in display order. */
-  readonly highlights: readonly string[];
+  readonly highlights: readonly ResumeHighlight[];
   readonly followerCount: number;
   readonly followingCount: number;
   readonly results: readonly ResumeResult[];

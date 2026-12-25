@@ -4,6 +4,7 @@ import { PrismaService } from '../../database/prisma.service';
 import type { WeightClass } from '../profile/athlete-profile.repository';
 import type {
   AthleteResumeRepository,
+  ResumeHighlight,
   ResumeRecord,
   ResumeResult,
 } from './athlete-resume.repository';
@@ -47,11 +48,12 @@ export class PrismaAthleteResumeRepository implements AthleteResumeRepository {
         },
         highlights: {
           orderBy: [{ position: 'asc' }, { id: 'asc' }],
-          select: { text: true },
+          select: { id: true, text: true },
         },
         _count: { select: { photos: { where: { status: 'APPROVED', isMain: false } } } },
         competitionResults: {
           select: {
+            id: true,
             eventName: true,
             eventDate: true,
             points: true,
@@ -71,11 +73,17 @@ export class PrismaAthleteResumeRepository implements AthleteResumeRepository {
     ]);
 
     const results: ResumeResult[] = row.competitionResults.map((result) => ({
+      id: result.id,
       eventName: result.eventName,
       eventDate: result.eventDate,
       points: result.points,
       placement: result.placement,
       weightClass: result.weightClass as WeightClass | null,
+    }));
+
+    const highlights: ResumeHighlight[] = row.highlights.map((line) => ({
+      id: line.id,
+      text: line.text,
     }));
 
     return {
@@ -95,7 +103,7 @@ export class PrismaAthleteResumeRepository implements AthleteResumeRepository {
       totalPoints: row.ranking?.totalPoints ?? null,
       postCount: row._count.photos,
       photoId: row.photos[0]?.id ?? null,
-      highlights: row.highlights.map((line) => line.text),
+      highlights,
       followerCount: followers,
       followingCount: following,
       results,

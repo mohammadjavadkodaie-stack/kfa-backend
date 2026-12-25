@@ -4,7 +4,7 @@ import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
-import { parsePublicCompanyQuery } from './public-company.dto';
+import { parsePublicCompanyQuery, parsePublicCompanyReadQuery } from './public-company.dto';
 import {
   PUBLIC_COMPANY_LOGO_CACHE_SECONDS,
   PUBLIC_COMPANY_LOGO_LIMITS,
@@ -71,9 +71,13 @@ export class PublicCompanyController {
   @Get(':slug')
   async read(
     @Param('slug') slug: string,
+    @Query() query: unknown,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PublicCompanyItem | ErrorResponseBody> {
+    // Parsed first: an unknown language is a 400 and costs no budget (stage 33).
+    const { locale } = parsePublicCompanyReadQuery(query);
+
     const refusal = await this.refuse(
       PUBLIC_COMPANY_READ_RATE_LIMIT_SCOPE,
       PUBLIC_COMPANY_READ_LIMITS,
@@ -85,7 +89,7 @@ export class PublicCompanyController {
 
     this.harden(response);
 
-    return this.companies.read(slug);
+    return this.companies.read(slug, locale);
   }
 
   @Public()

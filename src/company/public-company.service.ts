@@ -1,4 +1,6 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import type { SiteLanguage } from '../translations/translations.constants';
+import { TranslationsService } from '../translations/translations.service';
 import type { CompanyContactView } from './company-contacts';
 import { isPublicCompanySlug, type PublicCompanyQuery } from './public-company.dto';
 import {
@@ -70,13 +72,15 @@ function toItem(row: PublicCompanyRow): PublicCompanyItem {
 export class PublicCompanyService {
   constructor(
     @Inject(PUBLIC_COMPANY_REPOSITORY) private readonly repository: PublicCompanyRepository,
+    /** Optional so a deployment without the translations module still reads. */
+    @Optional() private readonly translations?: TranslationsService,
   ) {}
 
   /** One page, alphabetical by slug; the cursor is the previous last slug. */
   async list(query: PublicCompanyQuery): Promise<PublicCompanyPage> {
     const limit = query.limit;
     const rows = await this.repository.listAlphabetical(limit, query.cursor, query.kind);
-    const items = rows.slice(0, limit).map(toItem);
+    const items = await this.localize(rows.slice(0, limit).map(toItem), query.locale);
     const last = items[items.length - 1];
 
     return {
@@ -91,14 +95,30 @@ export class PublicCompanyService {
    * generic 404: a malformed slug is not a 400 here, and nothing about the
    * company's history is revealed by asking.
    */
-  async read(slug: string): Promise<PublicCompanyItem> {
+  async read(slug: string, locale: SiteLanguage = 'fa'): Promise<PublicCompanyItem> {
     if (!isPublicCompanySlug(slug)) throw new NotFoundException();
 
     const row = await this.repository.findActiveBySlug(slug);
 
     if (row === null) throw new NotFoundException();
 
-    return toItem(row);
+    const [item] = await this.localize([toItem(row)], locale);
+
+    return item ?? toItem(row);
+  }
+
+  /**
+   * Stage 33: the name and the description in the reader's language. The
+   * company's contacts keep their own language: a channel label is the same
+   * word in every language of the page.
+   */
+  private async localize(
+    items: readonly PublicCompanyItem[],
+    locale: SiteLanguage,
+  ): Promise<PublicCompanyItem[]> {
+    if (this.translations === undefined || locale === 'fa') return [...items];
+
+    return this.translations.localizeRows('company', items, (item) => item.slug, locale);
   }
 
   /**

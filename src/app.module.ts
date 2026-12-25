@@ -37,6 +37,7 @@ import { SiteLockModule } from './site-lock/site-lock.module';
 import { StaffPhotoReviewModule } from './staff-photo-review/staff-photo-review.module';
 import { StaffReviewModule } from './staff-review/staff-review.module';
 import { SupportModule } from './support/support.module';
+import { TranslationsModule } from './translations/translations.module';
 import { VideoReviewModule } from './staff-video-review/video-review.module';
 import { YoutubeModule } from './youtube/youtube.module';
 
@@ -73,6 +74,7 @@ import { YoutubeModule } from './youtube/youtube.module';
     SeasonChampionModule,
     MembershipModule,
     PublicContentModule,
+    TranslationsModule,
     HealthModule,
     SecurityAlertsModule,
   ],

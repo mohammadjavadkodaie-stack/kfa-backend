@@ -1,10 +1,11 @@
-import { Controller, Get, Param, Req, Res, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, Res, HttpStatus } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { parsePublicLocaleQuery } from '../translations/translations.dto';
 import { parseHeroSlideId } from './hero.dto';
 import {
   PUBLIC_HERO_IMAGE_CACHE_SECONDS,
@@ -38,9 +39,13 @@ export class PublicHeroController {
   @Public()
   @Get()
   async list(
+    @Query() query: unknown,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ slides: HeroSlideView[] } | ErrorResponseBody> {
+    // Parsed first: an unknown language is a 400 and costs no budget (stage 33).
+    const { locale } = parsePublicLocaleQuery(query);
+
     const refusal = await this.refuse(
       PUBLIC_HERO_LIST_RATE_LIMIT_SCOPE,
       PUBLIC_HERO_LIST_LIMITS,
@@ -54,7 +59,7 @@ export class PublicHeroController {
     response.setHeader('Cache-Control', `public, max-age=${PUBLIC_HERO_LIST_CACHE_SECONDS}`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
 
-    return { slides: await this.hero.publicSlides() };
+    return { slides: await this.hero.publicSlides(locale) };
   }
 
   @Public()

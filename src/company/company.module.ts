@@ -3,6 +3,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { noStoreMiddleware } from '../common/middleware/no-store.middleware';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { TranslationsModule } from '../translations/translations.module';
 import { COMPANY_REPOSITORY } from './company.repository';
 import { CompanyService } from './company.service';
 import { PrismaCompanyRepository } from './prisma-company.repository';
@@ -16,7 +17,7 @@ import { StaffCompanyController } from './staff-company.controller';
   // AuthModule supplies the shared guards; AuditModule the append-only trail each
   // company change joins in its own transaction; RateLimitModule the per-address
   // budgets of the public reads.
-  imports: [AuthModule, AuditModule, RateLimitModule],
+  imports: [AuthModule, AuditModule, RateLimitModule, TranslationsModule],
   controllers: [StaffCompanyController, PublicCompanyController],
   providers: [
     CompanyService,

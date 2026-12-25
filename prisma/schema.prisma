@@ -1335,3 +1335,25 @@ model KfaMemberPhoto {
 
   @@map("kfa_member_photos")
 }
+
+/// The English, Turkish and Arabic texts of one piece of content (stage 33).
+///
+/// The Persian text stays in the row of its own feature; this table only carries
+/// the other three languages, one row per entity, language and set of field
+/// texts. `texts` is an object of `field -> text` for the fields the entity type
+/// allows - the application validates the shape and the same allowlist decides
+/// what may be overlaid on a public answer. There is no foreign key on
+/// `entity_id`: the column points at seven tables and also holds slugs and slots.
+model ContentTranslation {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  entityType  String   @map("entity_type") @db.VarChar(32)
+  entityId    String   @map("entity_id") @db.VarChar(64)
+  locale      String   @db.VarChar(2)
+  texts       Json
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([entityType, entityId, locale])
+  @@map("content_translations")
+}

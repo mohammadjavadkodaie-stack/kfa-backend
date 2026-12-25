@@ -115,7 +115,7 @@ function createService() {
 }
 
 function query(overrides: Partial<PublicCompanyQuery> = {}): PublicCompanyQuery {
-  return { limit: 20, ...overrides };
+  return { limit: 20, locale: 'fa', ...overrides };
 }
 
 describe('PublicCompanyService', () => {

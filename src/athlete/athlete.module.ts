@@ -5,6 +5,7 @@ import { BillingModule } from '../billing/billing.module';
 import { noStoreMiddleware } from '../common/middleware/no-store.middleware';
 import { DocumentsModule } from '../documents/documents.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { TranslationsModule } from '../translations/translations.module';
 import { AthleteController } from './athlete.controller';
 import { AthleteService } from './athlete.service';
 import { CLOCK, SYSTEM_CLOCK } from './profile/athlete-age';
@@ -40,7 +41,14 @@ import { PrismaPhotoLikeRepository } from './social/prisma-photo-like.repository
   // AuthModule supplies the one ownership check; AuditModule the append-only trail.
   // DocumentsModule supplies the ingest, crypto and storage seams the photo
   // upload reuses, and RateLimitModule the shared counters behind its limits.
-  imports: [AuthModule, AuditModule, BillingModule, DocumentsModule, RateLimitModule],
+  imports: [
+    AuthModule,
+    AuditModule,
+    BillingModule,
+    DocumentsModule,
+    RateLimitModule,
+    TranslationsModule,
+  ],
   controllers: [
     AthleteController,
     ProfilePhotosController,

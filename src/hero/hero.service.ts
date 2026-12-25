@@ -14,6 +14,8 @@ import { AuditService } from '../audit/audit.service';
 import type { PolicySubject } from '../auth/policy/access-policy';
 import type { AccessPolicyContext } from '../auth/policy/access-policy.service';
 import { PrismaService } from '../database/prisma.service';
+import type { SiteLanguage } from '../translations/translations.constants';
+import { TranslationsService } from '../translations/translations.service';
 import { MAX_HERO_SLIDES } from './hero.constants';
 import type { HeroImageUpload, HeroSlideInput, HeroSlidePatch } from './hero.dto';
 import {
@@ -98,13 +100,23 @@ export class HeroService {
     private readonly audit: AuditService,
     private readonly prisma: PrismaService,
     @Optional() private readonly logger?: PinoLogger,
+    /** Optional so a deployment without the translations module still reads. */
+    @Optional() private readonly translations?: TranslationsService,
   ) {}
 
-  /** What the home page shows: enabled slides only, in the admin's order. */
-  async publicSlides(): Promise<HeroSlideView[]> {
+  /**
+   * What the home page shows: enabled slides only, in the admin's order.
+   *
+   * Stage 33: a slide's title, subtitle and button label are printed in the
+   * reader's language when a translation exists, in Persian otherwise.
+   */
+  async publicSlides(locale: SiteLanguage = 'fa'): Promise<HeroSlideView[]> {
     const rows = await this.repository.list();
+    const slides = rows.filter((row) => row.enabled).map(toView);
 
-    return rows.filter((row) => row.enabled).map(toView);
+    if (this.translations === undefined || locale === 'fa') return slides;
+
+    return this.translations.localizeRows('hero_slide', slides, (slide) => slide.id, locale);
   }
 
   /** What the panel shows: every slide, including the hidden ones. */

@@ -3,6 +3,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { noStoreMiddleware } from '../common/middleware/no-store.middleware';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { TranslationsModule } from '../translations/translations.module';
 import { YoutubeModule } from '../youtube/youtube.module';
 import { AdminArchiveController } from './admin-archive.controller';
 import { ArchiveStoreModule } from './archive-store.module';
@@ -22,7 +23,14 @@ import { PublicArchiveService } from './public-archive.service';
   // two public reads, ArchiveStoreModule the table itself and YoutubeModule the
   // channel. The table lives in its own module because the channel imports it
   // the other way round.
-  imports: [AuthModule, AuditModule, RateLimitModule, ArchiveStoreModule, YoutubeModule],
+  imports: [
+    AuthModule,
+    AuditModule,
+    RateLimitModule,
+    ArchiveStoreModule,
+    YoutubeModule,
+    TranslationsModule,
+  ],
   controllers: [AdminArchiveController, PublicArchiveController],
   providers: [ArchiveService, PublicArchiveService],
 })

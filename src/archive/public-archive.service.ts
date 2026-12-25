@@ -1,4 +1,6 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import type { SiteLanguage } from '../translations/translations.constants';
+import { TranslationsService } from '../translations/translations.service';
 import { YoutubeService, type PublicYoutubeChannel } from '../youtube/youtube.service';
 import { isArchiveId, type PublicArchiveQuery } from './archive.dto';
 import {
@@ -50,6 +52,8 @@ export class PublicArchiveService {
   constructor(
     @Inject(ARCHIVE_REPOSITORY) private readonly repository: ArchiveVideoRepository,
     @Optional() private readonly youtube?: YoutubeService,
+    /** Optional so a deployment without the translations module still reads. */
+    @Optional() private readonly translations?: TranslationsService,
   ) {}
 
   async list(query: PublicArchiveQuery): Promise<PublicArchivePage> {
@@ -59,24 +63,44 @@ export class PublicArchiveService {
     ]);
 
     if (rows.length <= query.limit) {
-      return { items: rows.map(toItem), nextCursor: null, channel };
+      return {
+        items: await this.localize(rows.map(toItem), query.locale),
+        nextCursor: null,
+        channel,
+      };
     }
 
     const items = rows.slice(0, query.limit);
     const last = items.at(-1);
 
-    return { items: items.map(toItem), nextCursor: last === undefined ? null : last.id, channel };
+    return {
+      items: await this.localize(items.map(toItem), query.locale),
+      nextCursor: last === undefined ? null : last.id,
+      channel,
+    };
   }
 
   /** A malformed id is answered with the same generic 404 as a missing row. */
-  async read(archiveId: string): Promise<PublicArchiveItem> {
+  async read(archiveId: string, locale: SiteLanguage = 'fa'): Promise<PublicArchiveItem> {
     if (!isArchiveId(archiveId)) throw new NotFoundException();
 
     const row = await this.repository.findById(archiveId);
 
     if (row === null) throw new NotFoundException();
 
-    return toItem(row);
+    const [item] = await this.localize([toItem(row)], locale);
+
+    return item ?? toItem(row);
+  }
+
+  /** Stage 33: the title and description in the reader's language. */
+  private async localize(
+    items: readonly PublicArchiveItem[],
+    locale: SiteLanguage,
+  ): Promise<PublicArchiveItem[]> {
+    if (this.translations === undefined || locale === 'fa') return [...items];
+
+    return this.translations.localizeRows('archive_video', items, (item) => item.id, locale);
   }
 
   /** The channel link; a read that fails omits the link, never the list. */

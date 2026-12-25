@@ -4,6 +4,7 @@ import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { noStoreMiddleware } from '../common/middleware/no-store.middleware';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { TranslationsModule } from '../translations/translations.module';
 import { AdminHeroController } from './admin-hero.controller';
 import { HERO_SLIDE_REPOSITORY } from './hero.repository';
 import { HeroService } from './hero.service';
@@ -19,7 +20,7 @@ import { PublicHeroController } from './public-hero.controller';
  * public reads.
  */
 @Module({
-  imports: [AuthModule, AuditModule, RateLimitModule],
+  imports: [AuthModule, AuditModule, RateLimitModule, TranslationsModule],
   controllers: [AdminHeroController, PublicHeroController],
   providers: [HeroService, { provide: HERO_SLIDE_REPOSITORY, useClass: PrismaHeroSlideRepository }],
 })

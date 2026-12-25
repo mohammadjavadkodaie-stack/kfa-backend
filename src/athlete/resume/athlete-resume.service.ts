@@ -1,8 +1,11 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 
+import type { SiteLanguage } from '../../translations/translations.constants';
+import { TranslationsService } from '../../translations/translations.service';
 import type { WeightClass } from '../profile/athlete-profile.repository';
 import {
   ATHLETE_RESUME_REPOSITORY,
+  type ResumeHighlight,
   type AthleteResumeRepository,
   type ResumeRecord,
 } from './athlete-resume.repository';
@@ -60,12 +63,17 @@ function medalsOf(record: ResumeRecord): AthleteResumeView['medals'] {
   return { gold: count(1), silver: count(2), bronze: count(3) };
 }
 
-function toView(record: ResumeRecord): AthleteResumeView {
+function toView(
+  record: ResumeRecord,
+  profile: { readonly bio: string | null; readonly belt: string | null },
+  highlights: readonly ResumeHighlight[],
+  results: readonly ResumeResultView[],
+): AthleteResumeView {
   return {
     athleteProfileId: record.athleteProfileId,
     displayName: `${record.legalFirstName} ${record.legalLastName}`.trim(),
     country: record.nationality,
-    belt: record.belt,
+    belt: profile.belt,
     weightClass: record.weightClass,
     rank: record.rank,
     totalPoints: record.totalPoints,
@@ -75,34 +83,89 @@ function toView(record: ResumeRecord): AthleteResumeView {
     verified: record.reviewStatus === 'APPROVED',
     postCount: record.postCount,
     photoId: record.photoId,
-    highlights: record.highlights,
+    highlights: highlights.map((line) => line.text),
     followerCount: record.followerCount,
     followingCount: record.followingCount,
-    bio: record.bio,
+    bio: profile.bio,
     instagram: record.instagramHandle,
-    results: record.results.map((result) => ({
-      date: result.eventDate.toISOString().slice(0, 10),
-      eventName: result.eventName,
-      weightClass: result.weightClass,
-      placement: result.placement,
-      points: result.points,
-    })),
+    results,
     updatedAt: record.updatedAt.toISOString(),
   };
+}
+
+/** The results table of the resume, in the reader's language (stage 33). */
+function resultViews(
+  results: readonly {
+    id: string;
+    eventName: string;
+    eventDate: Date;
+    placement: number | null;
+    weightClass: WeightClass | null;
+    points: number;
+  }[],
+): ResumeResultView[] {
+  return results.map((result) => ({
+    date: result.eventDate.toISOString().slice(0, 10),
+    eventName: result.eventName,
+    weightClass: result.weightClass,
+    placement: result.placement,
+    points: result.points,
+  }));
 }
 
 @Injectable()
 export class AthleteResumeService {
   constructor(
     @Inject(ATHLETE_RESUME_REPOSITORY) private readonly repository: AthleteResumeRepository,
+    /** Optional so a deployment without the translations module still reads. */
+    @Optional() private readonly translations?: TranslationsService,
   ) {}
 
-  /** The public resume, or the generic 404. */
-  async read(athleteProfileId: string): Promise<AthleteResumeView> {
+  /**
+   * The public resume, or the generic 404.
+   *
+   * Stage 33: the headline, the belt, every highlight line and every event name
+   * are printed in the reader's language when a translation exists, and in
+   * Persian wherever it does not.
+   */
+  async read(athleteProfileId: string, locale: SiteLanguage = 'fa'): Promise<AthleteResumeView> {
     const record = await this.repository.read(athleteProfileId);
 
     if (record === null || record.reviewStatus !== 'APPROVED') throw new NotFoundException();
 
-    return toView(record);
+    const [profile, highlights, results] = await Promise.all([
+      this.localizeRow(
+        'athlete_profile',
+        { bio: record.bio, belt: record.belt },
+        record.athleteProfileId,
+        locale,
+      ),
+      this.localizeRows('athlete_highlight', record.highlights, (line) => line.id, locale),
+      this.localizeRows('competition_result', record.results, (result) => result.id, locale),
+    ]);
+
+    return toView(record, profile, highlights, resultViews(results));
+  }
+
+  private async localizeRow<T extends object>(
+    entityType: 'athlete_profile',
+    row: T,
+    id: string,
+    locale: SiteLanguage,
+  ): Promise<T> {
+    if (this.translations === undefined || locale === 'fa') return row;
+
+    return this.translations.localizeRow(entityType, row, id, locale);
+  }
+
+  private async localizeRows<T extends object>(
+    entityType: 'athlete_highlight' | 'competition_result',
+    rows: readonly T[],
+    idOf: (row: T) => string,
+    locale: SiteLanguage,
+  ): Promise<T[]> {
+    if (this.translations === undefined || locale === 'fa') return [...rows];
+
+    return this.translations.localizeRows(entityType, rows, idOf, locale);
   }
 }

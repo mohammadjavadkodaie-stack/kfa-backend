@@ -47,7 +47,7 @@ describe('PublicArchiveService', () => {
     const repository = fakeRepository([ROW]);
     const service = new PublicArchiveService(repository);
 
-    const page = await service.list({ limit: 20 });
+    const page = await service.list({ limit: 20, locale: 'fa' });
 
     expect(page).toEqual({ items: [ITEM], nextCursor: null, channel: null });
     expect(page.items[0]).not.toHaveProperty('createdById');
@@ -64,7 +64,7 @@ describe('PublicArchiveService', () => {
       youtube as unknown as YoutubeService,
     );
 
-    const page = await service.list({ limit: 20 });
+    const page = await service.list({ limit: 20, locale: 'fa' });
 
     expect(page.channel).toEqual({ url: 'https://www.youtube.com/@KFAFightArena' });
   });
@@ -78,7 +78,7 @@ describe('PublicArchiveService', () => {
       youtube as unknown as YoutubeService,
     );
 
-    const page = await service.list({ limit: 20 });
+    const page = await service.list({ limit: 20, locale: 'fa' });
 
     expect(page).toEqual({ items: [ITEM], nextCursor: null, channel: null });
   });
@@ -88,7 +88,7 @@ describe('PublicArchiveService', () => {
     const repository = fakeRepository([ROW, second]);
     const service = new PublicArchiveService(repository);
 
-    const page = await service.list({ limit: 1 });
+    const page = await service.list({ limit: 1, locale: 'fa' });
 
     expect(page.items.map((item) => item.id)).toEqual([ROW.id]);
     expect(page.nextCursor).toBe(ROW.id);
