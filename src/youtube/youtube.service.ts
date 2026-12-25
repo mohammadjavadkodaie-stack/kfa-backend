@@ -4,7 +4,7 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role as PrismaRole } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import { ARCHIVE_REPOSITORY, type ArchiveVideoRepository } from '../archive/archive.repository';
 import { ARCHIVE_AUDIT_ACTIONS } from '../archive/archive.service';
@@ -290,13 +290,16 @@ export class YoutubeService {
   private async tryBackgroundSync(requestId: string | null): Promise<void> {
     try {
       const state = await this.channels.read();
-      const createdById = state?.updatedById ?? null;
 
-      if (state === null || state.channelId === null || createdById === null) return;
+      if (state === null || state.channelId === null) return;
 
       const last = state.lastSyncedAt;
 
       if (last !== null && Date.now() - last.getTime() < YOUTUBE_ARCHIVE_SYNC_INTERVAL_MS) return;
+
+      const createdById = state.updatedById ?? (await this.ownerSeatId());
+
+      if (createdById === null) return;
 
       await this.runSync({
         actorId: null,
@@ -309,6 +312,22 @@ export class YoutubeService {
     } catch {
       this.logger.warn({ requestId }, 'youtube archive sync failed');
     }
+  }
+
+  /**
+   * Who a row the site filed on its own belongs to: the admin who connected the
+   * channel, or - for a channel the migration seeded, where nobody pressed
+   * anything - the owner seat. `null` when the site has no owner yet, in which
+   * case the refresh waits for the panel.
+   */
+  private async ownerSeatId(): Promise<string | null> {
+    const owner = await this.prisma.user.findFirst({
+      where: { role: PrismaRole.OWNER },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+
+    return owner?.id ?? null;
   }
 
   /**

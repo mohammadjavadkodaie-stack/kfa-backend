@@ -141,6 +141,8 @@ function build(
     live?: YoutubeLiveState;
     liveFail?: boolean;
     auditFails?: boolean;
+    /** The owner seat the background refresh falls back to; `null` for none. */
+    ownerId?: string | null;
   } = {},
 ) {
   const channels = new FakeChannelRepository();
@@ -161,6 +163,11 @@ function build(
   const record = options.auditFails
     ? jest.fn().mockRejectedValue(new Error('audit store is down'))
     : jest.fn().mockResolvedValue({});
+  const findOwner = jest
+    .fn()
+    .mockResolvedValue(
+      options.ownerId === undefined || options.ownerId === null ? null : { id: options.ownerId },
+    );
   const transaction = jest.fn(async (run: (tx: unknown) => Promise<unknown>) => run(TX));
   const warn = jest.fn();
   const service = new YoutubeService(
@@ -168,10 +175,24 @@ function build(
     client,
     archive,
     { record } as unknown as AuditService,
-    { $transaction: transaction } as unknown as PrismaService,
+    {
+      $transaction: transaction,
+      user: { findFirst: findOwner },
+    } as unknown as PrismaService,
     { setContext: jest.fn(), warn } as unknown as PinoLogger,
   );
-
+  return {
+    service,
+    channels,
+    archive,
+    client,
+    resolveChannel,
+    listUploads,
+    readLive,
+    record,
+    warn,
+    findOwner,
+  };
   return {
     service,
     channels,
@@ -456,6 +477,7 @@ describe('YoutubeService', () => {
       });
 
       await x.service.syncInBackground('req-1');
+      expect(x.findOwner).not.toHaveBeenCalled();
 
       expect(x.archive.rows.map((row) => row.videoId)).toEqual([VIDEO_ID]);
       expect(x.archive.rows[0]?.createdById).toBe(ACTOR.id);
@@ -468,6 +490,42 @@ describe('YoutubeService', () => {
         }),
         TX,
       );
+    });
+
+    it('credits the owner seat for a channel the migration seeded', async () => {
+      const OWNER_ID = '22222222-2222-4222-8222-222222222222';
+      const x = build({
+        row: {
+          ...CONNECTED_ROW,
+          updatedById: null,
+          lastSyncedAt: new Date(Date.now() - 31 * 60_000),
+        },
+        ownerId: OWNER_ID,
+      });
+
+      await x.service.syncInBackground('req-1');
+
+      expect(x.archive.rows[0]?.createdById).toBe(OWNER_ID);
+      expect(x.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ actorId: null, actorRole: YOUTUBE_SYNC_ROLE }),
+        TX,
+      );
+    });
+
+    it('waits for the panel when the site has neither a connector nor an owner', async () => {
+      const x = build({
+        row: {
+          ...CONNECTED_ROW,
+          updatedById: null,
+          lastSyncedAt: new Date(Date.now() - 31 * 60_000),
+        },
+        ownerId: null,
+      });
+
+      await x.service.syncInBackground('req-1');
+
+      expect(x.listUploads).not.toHaveBeenCalled();
+      expect(x.archive.rows).toEqual([]);
     });
 
     it('runs once for two visits that arrive together', async () => {
