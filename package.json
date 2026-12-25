@@ -23,7 +23,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "seed:demo": "node dist/scripts/seed-demo-content.js",
-    "sponsors:import": "node dist/scripts/import-sponsors.js"
+    "sponsors:import": "node dist/scripts/import-sponsors.js",
+    "members:import": "node dist/scripts/import-members.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1161.0",

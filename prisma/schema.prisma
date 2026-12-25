@@ -1261,3 +1261,51 @@ model YoutubeChannel {
 
   @@map("youtube_channel")
 }
+
+/// One member of the KFA board (stage 30): the people the supporters page
+/// gathers behind its single "KFA members" card, one profile page per person.
+///
+/// The text columns follow the news rule: `role_fa` is required and the other
+/// three languages stay NULL until the panel fills them, so a reader of a
+/// language the editor skipped gets the Persian text. The biography is optional
+/// in every language - only a member who wrote one (the president) carries it.
+/// `position` orders the list, smaller first, so the president sits at 1.
+model KfaMember {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Public full name, e.g. `Nurettin Kaan Uçar`. Data, never translated.
+  fullName    String          @map("full_name") @db.VarChar(120)
+  /// Smaller shows first; the president carries 1.
+  position    Int             @default(0)
+  roleFa      String          @map("role_fa") @db.VarChar(120)
+  roleEn      String?         @map("role_en") @db.VarChar(120)
+  roleTr      String?         @map("role_tr") @db.VarChar(120)
+  roleAr      String?         @map("role_ar") @db.VarChar(120)
+  bioFa       String?         @map("bio_fa") @db.VarChar(4000)
+  bioEn       String?         @map("bio_en") @db.VarChar(4000)
+  bioTr       String?         @map("bio_tr") @db.VarChar(4000)
+  bioAr       String?         @map("bio_ar") @db.VarChar(4000)
+  /// Attribution only, like `AuditLog.actorId`: no foreign key on purpose.
+  createdById String          @map("created_by_id") @db.Uuid
+  updatedById String          @map("updated_by_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  photo       KfaMemberPhoto?
+
+  /// The public list walks the printed order; the id breaks ties.
+  @@index([position, createdAt, id])
+  @@map("kfa_members")
+}
+
+/// The one picture of a member, in its own table so the list never reads the
+/// bytes. Optional: a member without a picture shows the initials tile.
+model KfaMemberPhoto {
+  memberId    String    @id @map("member_id") @db.Uuid
+  bytes       Bytes
+  contentType String    @map("content_type") @db.VarChar(32)
+  sizeBytes   Int       @map("size_bytes")
+  sha256      String    @db.Char(64)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  member      KfaMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("kfa_member_photos")
+}

@@ -83,6 +83,22 @@ What the command guarantees:
 - It retires the six placeholder partners of the demo seed (`deleted_at`), keeping the rows for the trail, and never deletes a row.
 - The logo is served at `GET /public/companies/:slug/logo` with an ETag and an hour-long public lifetime; the company payload carries `logoUrl` and `contacts`.
 
+### KFA board members (stage 30)
+
+The five members of the KFA board - the president, the vice president, two board members and the media officer - with their role in four languages, the president's biography and every portrait, are written by their own import script:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec backend node dist/scripts/import-members.js --confirm
+```
+
+What the command guarantees:
+
+- Without `--confirm` it prints usage and exits 2 without touching the database.
+- Safe to re-run: every member is found by their full name, so a second run updates the same row instead of adding a twin, and the portraits are upserted by member id.
+- Every text is checked against the same rules as the panel (name and role 1-120 characters, biography up to 4000, plain text) before any row is written.
+- It never deletes a member: a member removed in the panel stays removed.
+- The portraits are served at `GET /public/members/:id/photo` with an ETag and an hour-long public lifetime; the member payload carries `photoUrl`.
+
 ## Updates and rollback
 
 ```sh

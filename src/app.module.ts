@@ -25,6 +25,7 @@ import { LiveModule } from './live/live.module';
 import { HeroModule } from './hero/hero.module';
 import { buildPinoParams } from './logging/pino.config';
 import { MembershipModule } from './membership/membership.module';
+import { MembersModule } from './members/members.module';
 import { NewsModule } from './news/news.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PublicContentModule } from './public-content/public-content.module';
@@ -68,6 +69,7 @@ import { YoutubeModule } from './youtube/youtube.module';
     ArchiveModule,
     YoutubeModule,
     NewsModule,
+    MembersModule,
     SeasonChampionModule,
     MembershipModule,
     PublicContentModule,
