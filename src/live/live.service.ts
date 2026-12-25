@@ -18,8 +18,12 @@ export const LIVE_AUDIT_ACTIONS = { UPDATED: 'live.updated' } as const;
 const LIVE_TARGET_TYPE = 'live';
 const LIVE_TARGET_ID = 'live';
 
-/** What the public page is allowed to know: the switch and the id. */
-export interface PublicLiveView {
+/**
+ * What the switch alone says about the public page: whether it is on and with
+ * which video. The public answer adds the YouTube channel on top of this
+ * (`PublicLiveView` in `public-live.controller.ts`).
+ */
+export interface PublicLiveSwitch {
   readonly live: boolean;
   readonly videoId: string | null;
 }
@@ -47,7 +51,7 @@ export class LiveService {
    * stored. A half-configured row therefore reads as "not live" rather than as
    * a player with nothing in it.
    */
-  async publicState(): Promise<PublicLiveView> {
+  async publicState(): Promise<PublicLiveSwitch> {
     const state = await this.repository.read();
     const videoId = state?.videoId ?? null;
 

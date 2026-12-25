@@ -1239,3 +1239,25 @@ model SiteStats {
 
   @@map("site_stats")
 }
+
+/// The official YouTube channel of the organisation (stage 29).
+///
+/// One row, like `live_stream`: the migration seeds it empty and the panel only
+/// ever updates it. `handle` is the name the owner published (`KFAFightArena`,
+/// without the `@`), `channelId` the `UC…` id the server resolved from it - the
+/// id every read uses, because the handle can be renamed and the id cannot.
+/// `lastSyncedAt` is when the archive last pulled the channel's uploads, which
+/// is how the background refresh knows whether there is anything to do.
+model YoutubeChannel {
+  id           Int       @id
+  /// The handle without the `@`; null when the panel connected a bare id.
+  handle       String?   @db.VarChar(100)
+  /// `UC…`, 24 characters; null until the panel connects a channel.
+  channelId    String?   @map("channel_id") @db.VarChar(24)
+  /// Attribution only, like `AuditLog.actorId`: no foreign key on purpose.
+  updatedById  String?   @map("updated_by_id") @db.Uuid
+  lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("youtube_channel")
+}

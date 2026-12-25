@@ -1,4 +1,5 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { YoutubeService, type PublicYoutubeChannel } from '../youtube/youtube.service';
 import { isArchiveId, type PublicArchiveQuery } from './archive.dto';
 import {
   ARCHIVE_REPOSITORY,
@@ -10,6 +11,10 @@ import {
  * The public face of the archive (stage 27): the list and one video, with only
  * the columns a visitor may see. The staff attribution columns are dropped
  * field by field, so a column added to the table later cannot leak here.
+ *
+ * Since stage 29 the list also says where the YouTube channel behind the
+ * archive lives, so the page can offer a link to it; the channel is optional
+ * here, and a read that cannot answer one simply omits it.
  */
 
 export interface PublicArchiveItem {
@@ -26,6 +31,8 @@ export interface PublicArchivePage {
   readonly items: PublicArchiveItem[];
   /** `null` on the last page; otherwise the id the next page starts after. */
   readonly nextCursor: string | null;
+  /** Where the channel lives, when one is connected; `null` otherwise. */
+  readonly channel: PublicYoutubeChannel | null;
 }
 
 function toItem(row: ArchiveVideoRow): PublicArchiveItem {
@@ -40,19 +47,25 @@ function toItem(row: ArchiveVideoRow): PublicArchiveItem {
 
 @Injectable()
 export class PublicArchiveService {
-  constructor(@Inject(ARCHIVE_REPOSITORY) private readonly repository: ArchiveVideoRepository) {}
+  constructor(
+    @Inject(ARCHIVE_REPOSITORY) private readonly repository: ArchiveVideoRepository,
+    @Optional() private readonly youtube?: YoutubeService,
+  ) {}
 
   async list(query: PublicArchiveQuery): Promise<PublicArchivePage> {
-    const rows = await this.repository.list(query.limit + 1, query.cursor);
+    const [rows, channel] = await Promise.all([
+      this.repository.list(query.limit + 1, query.cursor),
+      this.channel(),
+    ]);
 
     if (rows.length <= query.limit) {
-      return { items: rows.map(toItem), nextCursor: null };
+      return { items: rows.map(toItem), nextCursor: null, channel };
     }
 
     const items = rows.slice(0, query.limit);
     const last = items.at(-1);
 
-    return { items: items.map(toItem), nextCursor: last === undefined ? null : last.id };
+    return { items: items.map(toItem), nextCursor: last === undefined ? null : last.id, channel };
   }
 
   /** A malformed id is answered with the same generic 404 as a missing row. */
@@ -64,5 +77,16 @@ export class PublicArchiveService {
     if (row === null) throw new NotFoundException();
 
     return toItem(row);
+  }
+
+  /** The channel link; a read that fails omits the link, never the list. */
+  private async channel(): Promise<PublicYoutubeChannel | null> {
+    if (this.youtube === undefined) return null;
+
+    try {
+      return await this.youtube.publicChannel();
+    } catch {
+      return null;
+    }
   }
 }

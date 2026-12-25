@@ -1,9 +1,11 @@
-import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, Optional, Param, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import type { ErrorResponseBody } from '../common/errors/error-response';
+import { getRequestId } from '../common/middleware/request-id.middleware';
 import { refuseWhenOverLimit } from '../documents/view/view-link-limits';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { YoutubeService } from '../youtube/youtube.service';
 import { parsePublicArchiveQuery } from './archive.dto';
 import {
   PUBLIC_ARCHIVE_CACHE_SECONDS,
@@ -29,12 +31,18 @@ import {
  * both spend a per-address budget, and the list is parsed before a counter is
  * charged. A malformed id is the same generic 404 as a missing row, so the
  * route cannot be used to enumerate what exists.
+ *
+ * The list is also where the channel's new uploads are picked up: after the
+ * page has been read, the YouTube sync is asked to refresh in the background
+ * when it has not run for half an hour. Nothing waits for it, so a slow or
+ * broken YouTube never slows the archive down.
  */
 @Controller('public/archive')
 export class PublicArchiveController {
   constructor(
     private readonly archive: PublicArchiveService,
     private readonly rateLimit: RateLimitService,
+    @Optional() private readonly youtube?: YoutubeService,
   ) {}
 
   @Public()
@@ -59,7 +67,12 @@ export class PublicArchiveController {
     // Set only after the limiter agreed: a 429 must never become publicly cacheable.
     this.harden(response);
 
-    return this.archive.list(page);
+    const result = await this.archive.list(page);
+
+    // Fire and forget: the refresh answers the next visitor, not this one.
+    void this.youtube?.syncInBackground(getRequestId(request));
+
+    return result;
   }
 
   @Public()

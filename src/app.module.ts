@@ -37,6 +37,7 @@ import { StaffPhotoReviewModule } from './staff-photo-review/staff-photo-review.
 import { StaffReviewModule } from './staff-review/staff-review.module';
 import { SupportModule } from './support/support.module';
 import { VideoReviewModule } from './staff-video-review/video-review.module';
+import { YoutubeModule } from './youtube/youtube.module';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { VideoReviewModule } from './staff-video-review/video-review.module';
     LiveModule,
     HeroModule,
     ArchiveModule,
+    YoutubeModule,
     NewsModule,
     SeasonChampionModule,
     MembershipModule,

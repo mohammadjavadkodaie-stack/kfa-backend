@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import type { YoutubeService } from '../youtube/youtube.service';
 import type { ArchiveVideoRepository, ArchiveVideoRow } from './archive.repository';
 import { PublicArchiveService } from './public-archive.service';
 
@@ -48,10 +49,38 @@ describe('PublicArchiveService', () => {
 
     const page = await service.list({ limit: 20 });
 
-    expect(page).toEqual({ items: [ITEM], nextCursor: null });
+    expect(page).toEqual({ items: [ITEM], nextCursor: null, channel: null });
     expect(page.items[0]).not.toHaveProperty('createdById');
     expect(page.items[0]).not.toHaveProperty('updatedById');
     expect(repository.list).toHaveBeenCalledWith(21, undefined);
+  });
+
+  it('names the connected channel on the page', async () => {
+    const youtube = {
+      publicChannel: jest.fn(async () => ({ url: 'https://www.youtube.com/@KFAFightArena' })),
+    };
+    const service = new PublicArchiveService(
+      fakeRepository([ROW]),
+      youtube as unknown as YoutubeService,
+    );
+
+    const page = await service.list({ limit: 20 });
+
+    expect(page.channel).toEqual({ url: 'https://www.youtube.com/@KFAFightArena' });
+  });
+
+  it('still answers the page when the channel cannot be read', async () => {
+    const youtube = {
+      publicChannel: jest.fn().mockRejectedValue(new Error('channel row is unreadable')),
+    };
+    const service = new PublicArchiveService(
+      fakeRepository([ROW]),
+      youtube as unknown as YoutubeService,
+    );
+
+    const page = await service.list({ limit: 20 });
+
+    expect(page).toEqual({ items: [ITEM], nextCursor: null, channel: null });
   });
 
   it('takes one extra row as the sign of a next page and names its id', async () => {
