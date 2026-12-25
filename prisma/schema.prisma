@@ -1024,6 +1024,50 @@ model ArchiveVideo {
   @@map("archive_videos")
 }
 
+/// One news item (Stage 28). Each language has its own title, summary and body;
+/// the Persian triple is required and the other three are optional, so a reader
+/// of a language the editor has not filled reads the Persian version instead.
+/// `publishedAt` is the day the item carries and orders the public list.
+model NewsItem {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publishedAt DateTime  @map("published_at") @db.Date
+  titleFa     String    @map("title_fa") @db.VarChar(200)
+  summaryFa   String?   @map("summary_fa") @db.VarChar(500)
+  bodyFa      String    @map("body_fa") @db.VarChar(8000)
+  titleEn     String?   @map("title_en") @db.VarChar(200)
+  summaryEn   String?   @map("summary_en") @db.VarChar(500)
+  bodyEn      String?   @map("body_en") @db.VarChar(8000)
+  titleTr     String?   @map("title_tr") @db.VarChar(200)
+  summaryTr   String?   @map("summary_tr") @db.VarChar(500)
+  bodyTr      String?   @map("body_tr") @db.VarChar(8000)
+  titleAr     String?   @map("title_ar") @db.VarChar(200)
+  summaryAr   String?   @map("summary_ar") @db.VarChar(500)
+  bodyAr      String?   @map("body_ar") @db.VarChar(8000)
+  /// Attribution only, like `AuditLog.actorId`: no foreign key on purpose.
+  createdById String    @map("created_by_id") @db.Uuid
+  updatedById String    @map("updated_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  image       NewsImage?
+
+  @@index([publishedAt(sort: Desc), id(sort: Desc)])
+  @@map("news_items")
+}
+
+/// The optional picture of one news item, in its own table so the list never
+/// reads the bytes.
+model NewsImage {
+  newsId      String   @id @map("news_id") @db.Uuid
+  bytes       Bytes
+  contentType String   @map("content_type") @db.VarChar(32)
+  sizeBytes   Int      @map("size_bytes")
+  sha256      String   @db.Char(64)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  news        NewsItem @relation(fields: [newsId], references: [id], onDelete: Cascade)
+
+  @@map("news_images")
+}
+
 enum CompetitionPeriodStatus {
   OPEN
   CLOSED

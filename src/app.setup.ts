@@ -31,6 +31,7 @@ import { VIDEO_UPLOAD_MEDIA_TYPES, VIDEO_UPLOAD_PATH } from './athlete/media/vid
 import { HERO_IMAGE_MEDIA_TYPES } from './hero/hero.constants';
 import { MAX_HERO_IMAGE_BYTES } from './hero/hero.constants';
 import { COMPANY_LOGO_MEDIA_TYPES, MAX_COMPANY_LOGO_BYTES } from './company/company-logo.dto';
+import { MAX_NEWS_IMAGE_BYTES, NEWS_IMAGE_MEDIA_TYPES } from './news/news-image.dto';
 
 /** Explicit CORS allowlists - no wildcards, no reflection of arbitrary origins. */
 export const CORS_ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
@@ -153,6 +154,17 @@ export function configureApp(app: NestExpressApplication, env: Env): void {
     createRawBodyMiddleware({
       mediaTypes: COMPANY_LOGO_MEDIA_TYPES,
       limitBytes: MAX_COMPANY_LOGO_BYTES,
+    }),
+  );
+
+  // A news picture is a file body too: the same reader, its own 2 MiB cap,
+  // bound to the panel's news routes. Only the three image types are buffered,
+  // so the JSON writes under the same prefix pass through untouched.
+  app.use(
+    '/admin/news',
+    createRawBodyMiddleware({
+      mediaTypes: NEWS_IMAGE_MEDIA_TYPES,
+      limitBytes: MAX_NEWS_IMAGE_BYTES,
     }),
   );
 
