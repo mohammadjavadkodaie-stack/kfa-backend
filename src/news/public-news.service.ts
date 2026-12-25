@@ -8,19 +8,22 @@ import {
 } from './news.repository';
 
 /**
- * The public face of the news page (stage 28).
+ * The public face of the news page (stage 28, body optional since stage 34).
  *
  * Every item carries the text of the reader's language; a field that language
  * does not have yet falls back to Persian, field by field, so a half-translated
- * item never shows an empty title or body. Only the resolved text leaves the
- * API: the other languages and the staff attribution columns stay behind.
+ * item never shows an empty title or body. A poster-only item has no body in
+ * any language, and its `body` is `null` rather than an empty string. Only the
+ * resolved text leaves the API: the other languages and the staff attribution
+ * columns stay behind.
  */
 
 export interface PublicNewsItem {
   readonly id: string;
   readonly title: string;
   readonly summary: string | null;
-  readonly body: string;
+  /** `null` for a poster-only item; never an empty string. */
+  readonly body: string | null;
   /** The publishing day as `YYYY-MM-DD`. */
   readonly publishedAt: string;
   /** Path on this API (with a version query), or `null` without a picture. */
@@ -60,7 +63,7 @@ function toItem(row: NewsItemRow, language: NewsLanguage): PublicNewsItem {
     id: row.id,
     title: pick(row, 'title', language) ?? row.titleFa,
     summary: pick(row, 'summary', language),
-    body: pick(row, 'body', language) ?? row.bodyFa,
+    body: pick(row, 'body', language),
     publishedAt: row.publishedAt.toISOString().slice(0, 10),
     imageUrl: version === null ? null : `${NEWS_IMAGE_PATH_PREFIX}/${row.id}/image?v=${version}`,
   };

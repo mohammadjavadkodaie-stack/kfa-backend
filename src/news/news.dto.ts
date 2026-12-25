@@ -4,14 +4,16 @@ import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { z } from 'zod';
 
 /**
- * The wire gate of the news routes (stage 28).
+ * The wire gate of the news routes (stage 28, body made optional in stage 34).
  *
  * A news item carries its text in four languages: each language has its own
  * title, summary and body column, so a reader of every locale reads a text the
- * editor wrote in that language. The Persian triple is required; the other
- * three are optional and stay `null` until filled - the public read then falls
- * back to Persian, field by field. Text is plain text only (the body may hold
- * line breaks), and the publishing day is a real calendar day (`YYYY-MM-DD`).
+ * editor wrote in that language. The Persian title is the one required text of
+ * an item: the summary and the body are optional in every language and stay
+ * `null` until filled - the public read then falls back to Persian, field by
+ * field. A poster-only item is therefore a title and a picture with no body
+ * text at all. Text is plain text only (the body may hold line breaks), and the
+ * publishing day is a real calendar day (`YYYY-MM-DD`).
  */
 
 export const NEWS_LANGUAGES = ['fa', 'en', 'tr', 'ar'] as const;
@@ -69,7 +71,7 @@ function suffixOf(language: NewsLanguage): string {
 export interface NewsTextColumns {
   readonly titleFa: string;
   readonly summaryFa: string | null;
-  readonly bodyFa: string;
+  readonly bodyFa: string | null;
   readonly titleEn: string | null;
   readonly summaryEn: string | null;
   readonly bodyEn: string | null;
@@ -97,7 +99,8 @@ function textShape(mode: 'create' | 'update'): Record<string, z.ZodTypeAny> {
     const title = singleLine(MAX_NEWS_TITLE_LENGTH);
     const body = multiLine(MAX_NEWS_BODY_LENGTH);
     const summary = singleLine(MAX_NEWS_SUMMARY_LENGTH).nullable().optional();
-    // Persian is the source text: required on create, never cleared by a patch.
+    // Persian is the source text: the title is required on create, the summary
+    // and the body are optional everywhere and a patch may clear them or set them.
     const persian = language === 'fa';
 
     shape[`title${suffix}`] = persian
@@ -106,11 +109,7 @@ function textShape(mode: 'create' | 'update'): Record<string, z.ZodTypeAny> {
         : title.optional()
       : title.nullable().optional();
     shape[`summary${suffix}`] = summary;
-    shape[`body${suffix}`] = persian
-      ? mode === 'create'
-        ? body
-        : body.optional()
-      : body.nullable().optional();
+    shape[`body${suffix}`] = body.nullable().optional();
   }
 
   return shape;
@@ -144,10 +143,9 @@ export function parseNewsCreate(body: unknown): NewsCreateInput {
 
   const data = parsed.data as Record<string, unknown>;
   const titleFa = textOf(data, 'titleFa');
-  const bodyFa = textOf(data, 'bodyFa');
   const publishedAt = data['publishedAt'];
 
-  if (titleFa === null || bodyFa === null || !(publishedAt instanceof Date)) {
+  if (titleFa === null || !(publishedAt instanceof Date)) {
     throw new BadRequestException();
   }
 
@@ -155,7 +153,7 @@ export function parseNewsCreate(body: unknown): NewsCreateInput {
     publishedAt,
     titleFa,
     summaryFa: textOf(data, 'summaryFa'),
-    bodyFa,
+    bodyFa: textOf(data, 'bodyFa'),
     titleEn: textOf(data, 'titleEn'),
     summaryEn: textOf(data, 'summaryEn'),
     bodyEn: textOf(data, 'bodyEn'),

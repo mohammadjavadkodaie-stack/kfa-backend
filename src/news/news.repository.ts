@@ -18,7 +18,7 @@ export interface NewsItemRow {
   readonly publishedAt: Date;
   readonly titleFa: string;
   readonly summaryFa: string | null;
-  readonly bodyFa: string;
+  readonly bodyFa: string | null;
   readonly titleEn: string | null;
   readonly summaryEn: string | null;
   readonly bodyEn: string | null;
@@ -41,7 +41,7 @@ export interface NewNewsItem {
   readonly publishedAt: Date;
   readonly titleFa: string;
   readonly summaryFa: string | null;
-  readonly bodyFa: string;
+  readonly bodyFa: string | null;
   readonly titleEn: string | null;
   readonly summaryEn: string | null;
   readonly bodyEn: string | null;

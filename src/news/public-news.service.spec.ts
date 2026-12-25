@@ -83,6 +83,21 @@ describe('PublicNewsService', () => {
     expect(turkish.body).toBe(ROW.bodyFa);
   });
 
+  it('serves a poster-only item with a null body in every language', async () => {
+    const posterOnly: NewsItemRow = { ...ROW, summaryFa: null, bodyFa: null };
+    const service = new PublicNewsService(fakeRepository([posterOnly]));
+
+    const persian = await service.read(posterOnly.id, 'fa');
+    const english = await service.read(posterOnly.id, 'en');
+
+    expect(persian.body).toBeNull();
+    expect(persian.summary).toBeNull();
+    expect(persian.title).toBe(ROW.titleFa);
+    // English has a title only; a missing Persian body is never an empty string.
+    expect(english.title).toBe('KFA team wins');
+    expect(english.body).toBeNull();
+  });
+
   it('takes one extra row as the sign of a next page and names its id', async () => {
     const second = { ...ROW, id: '88888888-8888-4888-8888-888888888888' };
     const service = new PublicNewsService(fakeRepository([ROW, second]));

@@ -1059,7 +1059,8 @@ model NewsItem {
   publishedAt DateTime  @map("published_at") @db.Date
   titleFa     String    @map("title_fa") @db.VarChar(200)
   summaryFa   String?   @map("summary_fa") @db.VarChar(500)
-  bodyFa      String    @map("body_fa") @db.VarChar(8000)
+  /// Optional like the other three: a poster-only item has no body text.
+  bodyFa      String?   @map("body_fa") @db.VarChar(8000)
   titleEn     String?   @map("title_en") @db.VarChar(200)
   summaryEn   String?   @map("summary_en") @db.VarChar(500)
   bodyEn      String?   @map("body_en") @db.VarChar(8000)

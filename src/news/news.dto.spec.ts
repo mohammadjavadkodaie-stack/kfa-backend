@@ -11,9 +11,10 @@ import {
 } from './news.dto';
 
 /**
- * The wire gate of the news routes: Persian text is required, the other three
- * languages are optional, text is plain text (a body may hold line breaks), the
- * publishing day is a real calendar day and every schema is a strict object.
+ * The wire gate of the news routes: the Persian title is required, every other
+ * text - the summary and the body of all four languages included - is optional,
+ * text is plain text (a body may hold line breaks), the publishing day is a
+ * real calendar day and every schema is a strict object.
  */
 
 const VALID = {
@@ -65,7 +66,18 @@ describe('news DTO', () => {
       expect(parsed.titleTr).toBe('KFA takımı İstanbul’da şampiyon');
     });
 
-    it('requires the Persian title and body and refuses markup or control characters', () => {
+    it('accepts a poster-only item: a Persian title and no body at all', () => {
+      const parsed = parseNewsCreate({
+        publishedAt: VALID.publishedAt,
+        titleFa: VALID.titleFa,
+      });
+
+      expect(parsed.bodyFa).toBeNull();
+      expect(parsed.summaryFa).toBeNull();
+      expect(parsed.titleFa).toBe(VALID.titleFa);
+    });
+
+    it('requires the Persian title and refuses markup or control characters', () => {
       expect(() => parseNewsCreate({ ...VALID, titleFa: undefined })).toThrow(BadRequestException);
       expect(() => parseNewsCreate({ ...VALID, bodyFa: '   ' })).toThrow(BadRequestException);
       expect(() => parseNewsCreate({ ...VALID, titleFa: '<b>x</b>' })).toThrow(BadRequestException);
@@ -97,7 +109,11 @@ describe('news DTO', () => {
       });
     });
 
-    it('refuses an empty body, a blank required title and an undeclared key', () => {
+    it('lets a patch clear the Persian body as well as an optional language', () => {
+      expect(parseNewsUpdate({ bodyFa: null })).toEqual({ bodyFa: null });
+    });
+
+    it('refuses an empty patch, a blank required title and an undeclared key', () => {
       expect(() => parseNewsUpdate({})).toThrow(BadRequestException);
       expect(newsUpdateSchema.safeParse({ titleFa: null }).success).toBe(false);
       expect(newsUpdateSchema.safeParse({ titleFa: '   ' }).success).toBe(false);
