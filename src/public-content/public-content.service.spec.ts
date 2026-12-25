@@ -26,7 +26,7 @@ function standingsRow(overrides: Partial<PublicStandingsRow> = {}): PublicStandi
     legalFirstName: 'Arda',
     legalLastName: 'Vennik',
     country: 'TR',
-    weightClass: 'lightweight',
+    weightClass: 'kg57',
     gender: 'male',
     dateOfBirth: new Date('1996-06-18T00:00:00.000Z'),
     ...overrides,
@@ -67,7 +67,7 @@ class FakeRepository implements PublicContentRepository {
   stats: PublicStatsRow | null = {
     countries: 64,
     athletes: '1,200+',
-    weightClasses: 18,
+    weightClasses: 17,
     prizePool: '$250K',
   };
   standings: PublicStandingsRow[] = [
@@ -189,7 +189,7 @@ describe('public content service', () => {
     expect(await service.stats()).toEqual({
       countries: 64,
       athletes: '1,200+',
-      weightClasses: 18,
+      weightClasses: 17,
       prizePool: '$250K',
     });
 
@@ -211,7 +211,7 @@ describe('public content service', () => {
           name: 'Arda Vennik',
           country: 'TR',
           points: 1420,
-          weightClass: 'lightweight',
+          weightClass: 'kg57',
           ageGroup: 'senior',
           gender: 'male',
         },
@@ -240,7 +240,7 @@ describe('public content service', () => {
         page: 1,
         pageSize: 10,
         q: 'nadia',
-        weightClass: 'middleweight',
+        weightClass: 'kg75',
         ageGroup: 'senior',
         gender: 'female',
       },
@@ -249,7 +249,7 @@ describe('public content service', () => {
 
     expect(repository.lastStandingsFilter).toEqual({
       q: 'nadia',
-      weightClass: 'middleweight',
+      weightClass: 'kg75',
       ageGroup: 'senior',
       gender: 'female',
     });
@@ -265,7 +265,7 @@ describe('public content service', () => {
         displayName: 'Arda Vennik',
         country: 'TR',
         rank: 1,
-        weightClass: 'lightweight',
+        weightClass: 'kg57',
         gender: 'male',
         photoId: null,
       },
@@ -278,7 +278,25 @@ describe('public content service', () => {
     const { service } = createService();
 
     expect(service.categories()).toEqual({
-      weightClasses: ['lightweight', 'welterweight', 'middleweight', 'heavyweight'],
+      weightClasses: [
+        'kg45',
+        'kg48',
+        'kg51',
+        'kg54',
+        'kg57',
+        'kg60',
+        'kg63',
+        'kg66',
+        'kg69',
+        'kg72',
+        'kg75',
+        'kg78',
+        'kg81',
+        'kg84',
+        'kg87',
+        'kg90',
+        'kg90plus',
+      ],
       ageGroups: ['junior', 'senior', 'veteran'],
       genders: ['male', 'female'],
     });

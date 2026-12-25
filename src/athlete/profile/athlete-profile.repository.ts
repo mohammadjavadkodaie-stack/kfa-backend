@@ -47,12 +47,31 @@ export interface AthleteProfileInput {
   readonly losses?: number;
 }
 
-/** The weight classes the ranking vocabulary and the resume share. */
+/**
+ * The weight classes the ranking vocabulary and the resume share (stage 32).
+ *
+ * KFA runs kilograms, not names: the classes start at 45 kg and grow by 3 kg up
+ * to 90 kg, then one open class above 90 kg. There is no class under 45 kg, so
+ * the lightest value is `kg45`; the order below is the order the filters print.
+ */
 export const WEIGHT_CLASSES = [
-  'lightweight',
-  'welterweight',
-  'middleweight',
-  'heavyweight',
+  'kg45',
+  'kg48',
+  'kg51',
+  'kg54',
+  'kg57',
+  'kg60',
+  'kg63',
+  'kg66',
+  'kg69',
+  'kg72',
+  'kg75',
+  'kg78',
+  'kg81',
+  'kg84',
+  'kg87',
+  'kg90',
+  'kg90plus',
 ] as const;
 
 export type WeightClass = (typeof WEIGHT_CLASSES)[number];

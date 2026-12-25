@@ -6,8 +6,10 @@
  * Persian, exactly like a result entered from the staff panel.
  */
 
-/** The four-slug vocabulary the resume and the standings print. */
-export type SeedWeightClass = 'lightweight' | 'welterweight' | 'middleweight' | 'heavyweight';
+import type { WeightClass } from '../athlete/profile/athlete-profile.repository';
+
+/** The kilogram vocabulary the resume and the standings print (stage 32). */
+export type SeedWeightClass = WeightClass;
 
 /** One result of the resume: an event the athlete competed in. */
 export interface AthleteResultSeed {
@@ -75,7 +77,7 @@ export const KFA_ATHLETES: readonly AthleteSeed[] = [
     countryOfResidence: 'IR',
     city: 'تهران',
     weightKg: 48,
-    weightClass: 'lightweight',
+    weightClass: 'kg48',
     belt: 'خان ۹ موی تای',
     bio: 'اولین مدال طلای جهانی موی تای بانوان ایران؛ ملقب به دختر تاریخ‌ساز؛ ۸ دوره عضو تیم ملی',
     coachName: 'امید حسن زاده',
@@ -87,70 +89,70 @@ export const KFA_ATHLETES: readonly AthleteSeed[] = [
         eventName: 'مسابقات جهانی جوانان ۲۰۱۹ آنتالیا',
         eventDate: '2019-09-22',
         placement: 1,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 1000,
       },
       {
         eventName: 'مسابقات قهرمانی آسیا ۲۰۱۹ امارات',
         eventDate: '2019-11-16',
         placement: 1,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 900,
       },
       {
         eventName: 'مسابقات جهانی ۲۰۲۱ تایلند',
         eventDate: '2021-12-05',
         placement: null,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 250,
       },
       {
         eventName: 'مسابقات جهانی ۲۰۲۲ امارات',
         eventDate: '2022-05-29',
         placement: null,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 250,
       },
       {
         eventName: 'مسابقات حرفه‌ای ترکیه ۲۰۲۲',
         eventDate: '2022-09-17',
         placement: 1,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 600,
       },
       {
         eventName: 'جام باشگاه‌های امارات ۲۰۲۳',
         eventDate: '2023-05-20',
         placement: 2,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 500,
       },
       {
         eventName: 'جام باشگاه‌های امارات ۲۰۲۴',
         eventDate: '2024-05-18',
         placement: 3,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 400,
       },
       {
         eventName: 'مسابقات همبستگی کشورهای اسلامی ۲۰۲۵',
         eventDate: '2025-11-08',
         placement: 2,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 700,
       },
       {
         eventName: 'مسابقات جهانی ۲۰۲۵ ترکیه',
         eventDate: '2025-12-06',
         placement: null,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 300,
       },
       {
         eventName: 'مسابقات جهانی بزرگسالان ۲۰۲۶',
         eventDate: '2026-06-07',
         placement: 3,
-        weightClass: 'lightweight',
+        weightClass: 'kg48',
         points: 800,
       },
     ],

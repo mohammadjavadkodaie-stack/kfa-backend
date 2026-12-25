@@ -32,6 +32,7 @@ import 'reflect-metadata';
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
 
+import { WEIGHT_CLASSES } from '../athlete/profile/athlete-profile.repository';
 import { MAX_PROFILE_PHOTO_BYTES } from '../athlete/photos/profile-photo.dto';
 import { loadEnv, type Env } from '../config/env';
 import { DocumentCryptoService } from '../documents/document-crypto.service';
@@ -69,13 +70,6 @@ const MAX_COACH_LENGTH = 120;
 const MAX_CITY_LENGTH = 100;
 const MAX_CAPTION_LENGTH = 160;
 const MAX_POINTS = 1_000;
-/** The vocabulary the public pages read; a value outside it is never printed. */
-const WEIGHT_CLASSES: readonly string[] = [
-  'lightweight',
-  'welterweight',
-  'middleweight',
-  'heavyweight',
-];
 
 /** One line of plain text the panel would also accept. */
 function validLine(value: string, max: number): boolean {

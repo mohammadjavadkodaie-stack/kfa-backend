@@ -160,6 +160,8 @@ model AthleteProfile {
   /// these is optional - a profile that has not filled them reads without them -
   /// and `wins`/`losses` default to zero rather than to nothing.
   belt               String?             @db.VarChar(30)
+  /// Stage 32: one of the kilogram classes of `WEIGHT_CLASSES` (kg45 .. kg90,
+  /// then kg90plus for over 90 kg); the CHECK constraint lists the same values.
   weightClass        String?             @map("weight_class") @db.VarChar(20)
   bio                String?             @db.VarChar(160)
   /// An Instagram handle, not an address: the page builds the URL from it.
@@ -609,6 +611,7 @@ model CompetitionResult {
   /// be recorded before the placement is known - and a null placement simply
   /// counts towards no medal.
   placement        Int?
+  /// Stage 32: the same kilogram vocabulary as the profile.
   weightClass      String?        @map("weight_class") @db.VarChar(20)
   enteredById      String         @map("entered_by_id") @db.Uuid
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
