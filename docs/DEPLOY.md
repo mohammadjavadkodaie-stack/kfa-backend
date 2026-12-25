@@ -99,6 +99,34 @@ What the command guarantees:
 - It never deletes a member: a member removed in the panel stays removed.
 - The portraits are served at `GET /public/members/:id/photo` with an ETag and an hour-long public lifetime; the member payload carries `photoUrl`.
 
+### Real athletes (stage 31)
+
+A real athlete the owner sent - the account, the approved profile, her results,
+the career highlights and every picture - is written by her own import script:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml exec backend node dist/scripts/import-athlete.js --confirm
+```
+
+What the command guarantees:
+
+- Without `--confirm` it prints usage and exits 2 without touching the database.
+- Need the document master key and the private bucket: without `DOCUMENT_MASTER_KEY`
+  and `S3_ENDPOINT` / `S3_BUCKET` it stops before writing anything, so a picture
+  is never stored unencrypted or without a store.
+- Safe to re-run: the athlete is found by the account name, her results and
+  highlights are replaced by the fixture list, and a picture already stored is
+  recognised by the digest of its sanitized bytes - it is never uploaded twice
+  and a picture a reviewer removed or rejected stays that way.
+- Every text is checked against the panel limits before any row is written.
+- The pictures travel through the same pipeline as a user upload (size, format
+  from the magic bytes, metadata stripping), are encrypted before they reach the
+  bucket, and are written APPROVED with the import account as the reviewer. The
+  portrait is the profile's main photo (`is_main`), the other pictures are its
+  posts; both appear on `/athletes/<id>` and the portrait also on `/athletes`.
+- The standings are recomputed with the same rule the API uses, so the athlete
+  lands in `/ranking` at the place her points give her.
+
 ## Updates and rollback
 
 ```sh

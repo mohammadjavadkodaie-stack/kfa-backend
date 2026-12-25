@@ -55,6 +55,8 @@ export interface PublicAthleteRow {
   readonly rank: number;
   readonly weightClass: StandingsWeightClass;
   readonly gender: StandingsGender;
+  /** Stage 31: the profile's approved main photo, when it has one. */
+  readonly photoId: string | null;
 }
 
 /** The filters the standings and the directory share. */

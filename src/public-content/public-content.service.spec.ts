@@ -44,6 +44,7 @@ function athleteRow(overrides: Partial<PublicAthleteRow> = {}): PublicAthleteRow
     rank: row.rank,
     weightClass: row.weightClass,
     gender: row.gender,
+    photoId: null,
     ...overrides,
   };
 }
@@ -266,6 +267,7 @@ describe('public content service', () => {
         rank: 1,
         weightClass: 'lightweight',
         gender: 'male',
+        photoId: null,
       },
     ]);
     expect(page.nextCursor).toBe(PROFILE_A);

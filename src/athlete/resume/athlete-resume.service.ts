@@ -39,6 +39,10 @@ export interface AthleteResumeView {
   /** Only an approved profile is served, so this is always true. */
   readonly verified: boolean;
   readonly postCount: number;
+  /** Stage 31: the approved main photo, served by `GET /public/photos/:id`. */
+  readonly photoId: string | null;
+  /** Stage 31: the resume lines that are not results, in display order. */
+  readonly highlights: readonly string[];
   readonly followerCount: number;
   readonly followingCount: number;
   readonly bio: string | null;
@@ -70,6 +74,8 @@ function toView(record: ResumeRecord): AthleteResumeView {
     medals: medalsOf(record),
     verified: record.reviewStatus === 'APPROVED',
     postCount: record.postCount,
+    photoId: record.photoId,
+    highlights: record.highlights,
     followerCount: record.followerCount,
     followingCount: record.followingCount,
     bio: record.bio,

@@ -38,6 +38,10 @@ export interface ResumeRecord {
   readonly rank: number | null;
   readonly totalPoints: number | null;
   readonly postCount: number;
+  /** Stage 31: the approved main photo of the profile, or null without one. */
+  readonly photoId: string | null;
+  /** Stage 31: the resume lines that are not results, in display order. */
+  readonly highlights: readonly string[];
   readonly followerCount: number;
   readonly followingCount: number;
   readonly results: readonly ResumeResult[];

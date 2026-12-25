@@ -59,7 +59,9 @@ export class PrismaProfilePhotoViewRepository implements ProfilePhotoViewReposit
     // `APPROVED` predicate is part of the query: a row that lost its status
     // drops out of the listing on the next read, cursor or not.
     const rows: ApprovedRow[] = await this.prisma.profilePhoto.findMany({
-      where: { athleteProfileId, status: 'APPROVED' },
+      // Stage 31: the published photo list is the athlete's posts; the main
+      // photo is their portrait and is served to the header by its own id.
+      where: { athleteProfileId, status: 'APPROVED', isMain: false },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       ...(cursor === undefined ? {} : { cursor: { id: cursor }, skip: 1 }),

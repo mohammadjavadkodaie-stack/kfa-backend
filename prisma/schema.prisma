@@ -190,6 +190,7 @@ model AthleteProfile {
   ranking            AthleteRanking?
   membershipCards    MembershipCard[]
   seasonChampion     SeasonChampion?
+  highlights         AthleteHighlight[]
 
   @@map("athlete_profiles")
 }
@@ -225,6 +226,10 @@ model ProfilePhoto {
   /// Sanitized, escaped and length-capped by the API. NULL when no caption was sent.
   caption          String?            @db.VarChar(1000)
   status           ProfilePhotoStatus @default(PENDING)
+  /// Stage 31: the one APPROVED photo that is the profile's portrait. The posts
+  /// grid lists every other approved photo; a partial unique index keeps one
+  /// main photo per profile and the CHECK keeps a pending row from being one.
+  isMain           Boolean            @default(false) @map("is_main")
   contentType      String             @map("content_type")
   sizeBytes        Int                @map("size_bytes")
   /// Hex SHA-256 of the sanitized bytes that were encrypted.
@@ -244,6 +249,24 @@ model ProfilePhoto {
   @@index([athleteProfileId, status])
   @@index([athleteProfileId, createdAt(sort: Desc)])
   @@map("profile_photos")
+}
+
+/// Stage 31: one line of an athlete's resume that is not a result - a
+/// national-team term, a flag-bearer honour, a coaching camp or a dan of
+/// another art. `position` orders the list, smaller first; a paragraph is one
+/// row. Like a result's event name, the line is the athlete's own text and is
+/// never translated.
+model AthleteHighlight {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  athleteProfileId String         @map("athlete_profile_id") @db.Uuid
+  position         Int            @default(0)
+  text             String         @db.VarChar(200)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  athleteProfile   AthleteProfile @relation(fields: [athleteProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([athleteProfileId, position])
+  @@map("athlete_highlights")
 }
 
 /// One user's report about one profile photo.

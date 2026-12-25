@@ -38,7 +38,18 @@ export class PrismaAthleteResumeRepository implements AthleteResumeRepository {
         reviewStatus: true,
         updatedAt: true,
         ranking: { select: { rank: true, totalPoints: true } },
-        _count: { select: { photos: { where: { status: 'APPROVED' } } } },
+        // Stage 31: the main photo is the portrait, so the post count and the
+        // photos page only hold the other approved photos.
+        photos: {
+          where: { status: 'APPROVED', isMain: true },
+          take: 1,
+          select: { id: true },
+        },
+        highlights: {
+          orderBy: [{ position: 'asc' }, { id: 'asc' }],
+          select: { text: true },
+        },
+        _count: { select: { photos: { where: { status: 'APPROVED', isMain: false } } } },
         competitionResults: {
           select: {
             eventName: true,
@@ -83,6 +94,8 @@ export class PrismaAthleteResumeRepository implements AthleteResumeRepository {
       rank: row.ranking?.rank ?? null,
       totalPoints: row.ranking?.totalPoints ?? null,
       postCount: row._count.photos,
+      photoId: row.photos[0]?.id ?? null,
+      highlights: row.highlights.map((line) => line.text),
       followerCount: followers,
       followingCount: following,
       results,

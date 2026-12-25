@@ -74,6 +74,8 @@ export interface PublicAthleteItem {
   readonly rank: number;
   readonly weightClass: StandingsWeightClass;
   readonly gender: StandingsGender;
+  /** Stage 31: the profile's approved main photo, when it has one. */
+  readonly photoId: string | null;
 }
 
 export interface PublicAthletePage {
@@ -233,6 +235,7 @@ export class PublicContentService {
       rank: row.rank,
       weightClass: row.weightClass,
       gender: row.gender,
+      photoId: row.photoId,
     }));
     const last = items[items.length - 1];
 

@@ -55,7 +55,17 @@ const STANDINGS_FIELDS = {
 const ATHLETE_FIELDS = {
   athleteProfileId: true,
   rank: true,
-  athleteProfile: { select: PROFILE_FIELDS },
+  athleteProfile: {
+    select: {
+      ...PROFILE_FIELDS,
+      // Stage 31: the one approved main photo, for the directory portrait.
+      photos: {
+        where: { isMain: true, status: 'APPROVED' },
+        take: 1,
+        select: { id: true },
+      },
+    },
+  },
 } as const;
 
 type StandingsModel = Prisma.AthleteRankingGetPayload<{ select: typeof STANDINGS_FIELDS }>;
@@ -278,5 +288,6 @@ function toAthleteRow(row: AthleteModel): PublicAthleteRow {
     rank: row.rank,
     weightClass: row.athleteProfile.weightClass as StandingsWeightClass,
     gender: row.athleteProfile.gender === 'MALE' ? 'male' : 'female',
+    photoId: row.athleteProfile.photos[0]?.id ?? null,
   };
 }
