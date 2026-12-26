@@ -10,10 +10,12 @@ services:
       - '443:443/udp'
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN}
-      WWW_REDIRECT_DOMAIN: ${WWW_REDIRECT_DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Optional extra site blocks (for example a www redirect); see the
+      # Caddyfile for the one-line file that goes in here.
+      - ./caddy-extra:/etc/caddy/extra:ro
       - caddy-data:/data
       - caddy-config:/config
     networks: [edge]
@@ -22,6 +24,10 @@ services:
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
+    # Caddy's binary ships the cap_net_bind_service file capability; with the
+    # whole bounding set dropped the kernel refuses to exec it, so the one
+    # capability it needs to listen on 80/443 is added back (and nothing else).
+    cap_add: [NET_BIND_SERVICE]
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
     cpus: 0.50
@@ -46,6 +52,10 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       APP_URL: ${APP_URL:?set APP_URL}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      # Server components read the API from this origin (the build argument only
+      # fixes the /api/be rewrite baked into the image); without it they fall
+      # back to localhost:3001 and every page fails to load its data.
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:3001}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       CAPTCHA_PROVIDER: ${CAPTCHA_PROVIDER:?set CAPTCHA_PROVIDER}
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY}
@@ -68,13 +78,16 @@ services:
       retries: 5
 
   backend:
-    build: { context: .. }
+    build: { context: .., target: runtime }
     restart: unless-stopped
     expose: [3001]
     environment:
       NODE_ENV: production
       PORT: 3001
       APP_ORIGINS: ${APP_ORIGINS:?set APP_ORIGINS}
+      # The public origin printed in QR codes and used for absolute links; must
+      # be https in production (the env schema refuses anything else).
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?set PUBLIC_SITE_URL}
       TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:?set TRUSTED_PROXY_COUNT}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BODY_LIMIT_BYTES: ${BODY_LIMIT_BYTES:-102400}
@@ -94,6 +107,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL}
       AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?set AUDIT_HMAC_KEY}
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?set ACCESS_TOKEN_SECRET}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL}
       RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?set RATE_LIMIT_HMAC_KEY}
       EMAIL_CODE_HMAC_KEY: ${EMAIL_CODE_HMAC_KEY:?set EMAIL_CODE_HMAC_KEY}
@@ -127,8 +141,10 @@ services:
 
   migrate:
     profiles: [tools]
-    build: { context: .. }
-    command: [pnpm, exec, prisma, migrate, deploy]
+    # The `migrate` stage of the Dockerfile keeps the Prisma CLI (the runtime
+    # stage prunes it) and answers the compose command below.
+    build: { context: .., target: migrate }
+    command: [node, ./node_modules/prisma/build/index.js, migrate, deploy]
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL}

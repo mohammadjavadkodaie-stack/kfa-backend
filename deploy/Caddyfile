@@ -3,11 +3,18 @@
     auto_https prefer_wildcard
 }
 
-# If WWW_REDIRECT_DOMAIN is configured, set it to the www hostname and keep the
-# apex in SITE_DOMAIN; otherwise this block is harmlessly disabled by operators.
-{$WWW_REDIRECT_DOMAIN} {
-    redir https://{$SITE_DOMAIN}{uri} permanent
-}
+# Optional extra site blocks live in their own directory (mounted read-only at
+# /etc/caddy/extra). A `www` redirect is one file there, because a site block
+# whose address expands to nothing is a Caddyfile error rather than a disabled
+# block:
+#
+#   www.example.com {
+#       redir https://example.com{uri} permanent
+#   }
+#
+# An empty glob only logs "No files matching import glob pattern", so a
+# deployment without the directory behaves exactly like one without a www host.
+import /etc/caddy/extra/*.caddy
 
 {$SITE_DOMAIN} {
     encode gzip zstd
@@ -20,16 +27,16 @@
     }
     log {
         output stdout
-        format json
-        # Do not log query strings or credential-bearing request headers.
+        # Do not log credential-bearing request headers, nor the raw URI: Caddy's
+        # query filter only deletes named parameters and a one-time token can
+        # carry any name, so the whole URI field is dropped (the JSON log keeps
+        # method, host, status and timing, and the API logs its own requests).
         format filter {
             wrap json
             fields {
-                request>uri query {
-                    delete
-                }
-                request>headers.Authorization delete
-                request>headers.Cookie delete
+                request>headers>Authorization delete
+                request>headers>Cookie delete
+                request>uri delete
             }
         }
     }
