@@ -194,8 +194,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command:
-      [
+    command: [
         redis-server,
         '--port',
         '0',
