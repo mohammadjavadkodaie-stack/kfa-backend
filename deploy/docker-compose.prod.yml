@@ -97,19 +97,21 @@ services:
       REDIS_URL: ${REDIS_URL:?set REDIS_URL}
       RATE_LIMIT_HMAC_KEY: ${RATE_LIMIT_HMAC_KEY:?set RATE_LIMIT_HMAC_KEY}
       EMAIL_CODE_HMAC_KEY: ${EMAIL_CODE_HMAC_KEY:?set EMAIL_CODE_HMAC_KEY}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_REGION: ${S3_REGION:-}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
-      CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
-      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+      # The document store is off until the four S3_* settings are set together
+      # (the env schema refuses a half-configured store, and an empty string is
+      # not the same as an absent variable). Add here when a bucket exists:
+      # S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY.
+      # The rate-limit store is TLS-only (production refuses plain `redis://`).
+      # Its certificate is issued by the deployment's own CA, so Node has to be
+      # told about that CA; without this line ioredis answers
+      # DEPTH_ZERO_SELF_SIGNED_CERT and every rate-limited route fails closed.
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+    volumes:
+      - ./certs/ca.crt:/certs/ca.crt:ro
     networks: [edge, internal]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-      clamav: { condition: service_healthy }
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -149,7 +151,20 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-kfa}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-kfa}
-    volumes: [postgres-data:/var/lib/postgresql/data]
+    # Production requires `sslmode=require` on both database URLs, so the
+    # server presents the certificate from `deploy/certs/pg` (a self-signed
+    # certificate of this deployment; `require` encrypts without verifying it).
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./certs/pg:/certs:ro
     networks: [internal]
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
@@ -166,6 +181,20 @@ services:
     command:
       [
         redis-server,
+        '--port',
+        '0',
+        '--tls-port',
+        '6379',
+        '--tls-cert-file',
+        '/certs/server.crt',
+        '--tls-key-file',
+        '/certs/server.key',
+        '--tls-ca-cert-file',
+        '/certs/ca.crt',
+        # The client authenticates with the password below and never with a
+        # client certificate, because ioredis is given a URL and no key.
+        '--tls-auth-clients',
+        'no',
         '--requirepass',
         '${REDIS_PASSWORD:?set REDIS_PASSWORD}',
         '--save',
@@ -173,9 +202,14 @@ services:
         '--appendonly',
         'no',
       ]
+    volumes: ['./certs/redis:/certs:ro']
     networks: [internal]
     healthcheck:
-      test: [CMD-SHELL, 'redis-cli --no-auth-warning -a "$${REDIS_PASSWORD}" ping | grep PONG']
+      test:
+        [
+          CMD-SHELL,
+          'redis-cli --tls --cacert /certs/ca.crt --no-auth-warning -a "$${REDIS_PASSWORD}" ping | grep PONG',
+        ]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -185,19 +219,13 @@ services:
     logging: *default-logging
     # Ephemeral is intentional: rate-limit counters may reset; no durable data is stored.
 
-  clamav:
-    image: clamav/clamav:1.4
-    restart: unless-stopped
-    networks: [internal]
-    healthcheck:
-      test: [CMD-SHELL, 'clamdcheck || nc -z 127.0.0.1 3310']
-      interval: 30s
-      timeout: 10s
-      retries: 20
-    mem_limit: 2g
-    cpus: 2.00
-    logging: *default-logging
-    # Signature updates and clamd are memory-heavy; reserve at least 2 GiB.
+  # ClamAV is deliberately not part of this file.
+  #
+  # The scanner is memory-heavy (2 GiB limit, and the daemon lives in RAM) and
+  # it only guards document uploads, which need the S3 store that is not
+  # configured yet: with S3_* empty nothing reaches the scanner. A host with
+  # room for it can add the service back from stage 4.3a and set CLAMAV_HOST and
+  # CLAMAV_PORT on the backend; the two are all-or-nothing in the env schema.
 
 networks:
   edge: {}

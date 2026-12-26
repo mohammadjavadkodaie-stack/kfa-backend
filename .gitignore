@@ -18,6 +18,7 @@ coverage/
 # Keys / certificates
 *.pem
 *.key
+deploy/certs/
 
 # OS noise
 .DS_Store

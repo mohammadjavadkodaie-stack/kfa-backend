@@ -19,11 +19,27 @@ cp deploy/.env.production.example deploy/.env.production
 chmod 600 deploy/.env.production
 # Edit every placeholder; do not commit deploy/.env.production.
 
-docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d postgres redis clamav
-# Wait until those three services report healthy.
+./deploy/make-certs.sh
+# Writes deploy/certs (ignored by git): a private CA plus the certificate
+# postgres and redis present on the internal network. Production requires TLS
+# on both hops, so up it comes before the first `compose up`.
+
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d postgres redis
+# Wait until those two services report healthy.
 docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml --profile tools run --rm migrate
 docker compose --env-file deploy/.env.production -f deploy/docker-compose.prod.yml up -d
 ```
+
+The database roles are created once, by the superuser, before the first
+migration: run the statements of `db/roles.sql` (with real passwords) through
+`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"`.
+`DATABASE_URL` then connects as `kfa_app` and `MIGRATION_DATABASE_URL` as
+`kfa_migrator`; the owner-protection trigger keys on those exact role names.
+
+ClamAV is not part of `deploy/docker-compose.prod.yml` any more (stage 35): the
+daemon needs about 2 GiB of RAM and only guards document uploads, which need the
+S3 store that is still unconfigured. A host with room for it adds the service
+back and sets `CLAMAV_HOST` and `CLAMAV_PORT` on the backend.
 
 The migration command is deliberately a one-off and is not run on app startup. Caddy is the only service publishing ports. The backend is reachable only on Docker networks.
 
