@@ -6,7 +6,10 @@ RUN corepack enable
 WORKDIR /app
 
 FROM base AS build
-COPY package.json pnpm-lock.yaml ./
+# pnpm 12 keeps `overrides` in pnpm-workspace.yaml and records them in the
+# lockfile; without the file a frozen install refuses with
+# ERR_PNPM_LOCKFILE_CONFIG_MISMATCH.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack prepare pnpm@12.14.0 --activate && pnpm install --frozen-lockfile
 COPY prisma ./prisma
 RUN pnpm exec prisma generate
