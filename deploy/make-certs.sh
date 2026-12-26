@@ -43,9 +43,12 @@ rm -f "$DIR/server.csr" "$DIR/server.ext"
 
 # 3. Per-service copies with the ownership each image reads them with:
 #    postgres runs as uid 70, redis as uid 999, the backend only needs ca.crt.
+#    Redis is also given the CA: its mutual-TLS options take a CA file even when
+#    `--tls-auth-clients no` turns client certificates off.
 for service in pg redis; do
   cp "$DIR/server.crt" "$DIR/$service/server.crt"
   cp "$DIR/server.key" "$DIR/$service/server.key"
+  cp "$DIR/ca.crt" "$DIR/$service/ca.crt"
 done
 
 if [ "$(id -u)" = 0 ]; then
@@ -53,6 +56,8 @@ if [ "$(id -u)" = 0 ]; then
   chown 999:999 "$DIR/redis/server.crt" "$DIR/redis/server.key"
 fi
 chmod 600 "$DIR/ca.key" "$DIR/server.key" "$DIR/pg/server.key" "$DIR/redis/server.key"
-chmod 644 "$DIR/ca.crt" "$DIR/server.crt" "$DIR/pg/server.crt" "$DIR/redis/server.crt"
+chmod 644 "$DIR/ca.crt" "$DIR/server.crt" \
+  "$DIR/pg/server.crt" "$DIR/pg/ca.crt" \
+  "$DIR/redis/server.crt" "$DIR/redis/ca.crt"
 
 echo "certificates written to $DIR (valid $DAYS days)"
